@@ -105,7 +105,7 @@ class LedControlActivity : AppCompatActivity(), ILedControlView {
     }
 
     override fun updateDeviceOnlineStatus(state: DeviceOnlineState, lastSeenSecondsAgo: Long) {
-        val lastSeenText = if (lastSeenSecondsAgo >= 0) "${lastSeenSecondsAgo}s ago" else "No signal"
+        val lastSeenText = formatTimeAgo(lastSeenSecondsAgo)
 
         when (state) {
             DeviceOnlineState.ONLINE -> {
@@ -159,6 +159,18 @@ class LedControlActivity : AppCompatActivity(), ILedControlView {
     }
 
     // endregion
+
+    private fun formatTimeAgo(seconds: Long): String {
+        if (seconds < 0) return "No signal"
+        if (seconds < 60) return "${seconds}s ago"
+        val minutes = seconds / 60
+        if (minutes < 60) return "$minutes ${if (minutes == 1L) "min" else "mins"} ago"
+        val hours = minutes / 60
+        if (hours < 24) return "$hours ${if (hours == 1L) "hr" else "hrs"} ago"
+        val days = hours / 24
+        if (days <= 30) return "$days ${if (days == 1L) "day" else "days"} ago"
+        return "more than 30 days ago"
+    }
 
     private fun checkSyncState() {
         val req = currentRequestedState

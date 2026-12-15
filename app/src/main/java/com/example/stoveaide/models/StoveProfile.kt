@@ -14,7 +14,22 @@ data class DiscoveredEsp32(
     val deviceId: String = "",
     val product: String = "StoveAide",
     val ipAddress: String = "",
+    val wifiSsid: String = "",
     val deviceStatus: String = "OFFLINE",
     val lastHeartbeat: Long = 0L,
     val isOnline: Boolean = false
+)
+
+data class WifiNetworkEntry(
+    val id: String = "",
+    val ssid: String = "",
+    val password: String = "",
+    val addedAt: Long = System.currentTimeMillis()
+)
+
+data class DeviceWifiState(
+    val connectedSsid: String = "",
+    val ipAddress: String = "",
+    val isOnline: Boolean = false,
+    val savedNetworks: List<WifiNetworkEntry> = emptyList()
 )

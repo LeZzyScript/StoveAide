@@ -27,6 +27,7 @@ class TipsFragment : Fragment() {
         HIGH_HEAT("High Heat", R.color.accent_orange),
         GAS_LEAK("Gas Leak", R.color.status_dangerous_red),
         FLAMEOUT("Flameout", R.color.brand_terracotta),
+        OFFLINE("Device Offline", R.color.status_dangerous_red),
         GENERAL("Safety Alert", R.color.text_secondary)
     }
 
@@ -84,6 +85,7 @@ class TipsFragment : Fragment() {
         binding.chipFilterHighHeat.setOnClickListener { selectFilter(NotificationType.HIGH_HEAT) }
         binding.chipFilterGasLeak.setOnClickListener { selectFilter(NotificationType.GAS_LEAK) }
         binding.chipFilterFlameout.setOnClickListener { selectFilter(NotificationType.FLAMEOUT) }
+        binding.chipFilterOffline.setOnClickListener { selectFilter(NotificationType.OFFLINE) }
         binding.chipFilterGeneral.setOnClickListener { selectFilter(NotificationType.GENERAL) }
     }
 
@@ -162,6 +164,7 @@ class TipsFragment : Fragment() {
         applyPillState(binding.chipFilterHighHeat, selectedFilter == NotificationType.HIGH_HEAT)
         applyPillState(binding.chipFilterGasLeak, selectedFilter == NotificationType.GAS_LEAK)
         applyPillState(binding.chipFilterFlameout, selectedFilter == NotificationType.FLAMEOUT)
+        applyPillState(binding.chipFilterOffline, selectedFilter == NotificationType.OFFLINE)
         applyPillState(binding.chipFilterGeneral, selectedFilter == NotificationType.GENERAL)
     }
 
@@ -179,6 +182,7 @@ class TipsFragment : Fragment() {
     private fun classifyNotification(notif: NotificationItem): NotificationType {
         val msg = notif.message.lowercase()
         return when {
+            msg.contains("offline") || msg.contains("disconnected") || msg.contains("unreachable") -> NotificationType.OFFLINE
             msg.contains("flameout") || msg.contains("no flame") || msg.contains("flame off") -> NotificationType.FLAMEOUT
             msg.contains("gas") || msg.contains("ppm") || msg.contains("lpg") || msg.contains("leak") -> NotificationType.GAS_LEAK
             msg.contains("heat") || msg.contains("temp") || msg.contains("°c") || msg.contains("overheat") -> NotificationType.HIGH_HEAT

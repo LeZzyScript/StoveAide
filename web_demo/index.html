@@ -4,34 +4,33 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>StoveAide IoT Controller & Telemetry Simulator</title>
-    <!-- Google Fonts -->
+    <title>StoveAide — IoT Simulator &amp; Campus Demo Console</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link
-        href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
-        rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
 
-    <!-- Firebase SDKs (Compat for zero build step instant browser execution) -->
+    <!-- Firebase Compat SDKs (RTDB-native, zero build step) -->
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
 
     <style>
         :root {
-            --bg-dark: #0D1117;
-            --bg-card: #161B22;
-            --bg-card-border: #30363D;
-            --text-primary: #F0F6FC;
-            --text-secondary: #8B949E;
-            --accent-cyan: #38BDF8;
-            --accent-teal: #2DD4BF;
-            --accent-green: #4ADE80;
-            --accent-gold: #C59B27;
-            --accent-red: #FF4D4D;
-            --accent-blue: #38A1FF;
-            --font-main: 'Outfit', sans-serif;
+            --bg-cream: #FAF7F2;
+            --bg-card: #FFFFFF;
+            --border-subtle: #E5E0D8;
+            --text-primary: #1C1C1C;
+            --text-secondary: #5C5C5C;
+            --text-muted: #8E8E93;
+            --brand-teal: #2C8290;
+            --brand-terracotta: #C06C53;
+            --accent-orange: #E05A36;
+            --status-safe: #15803D;
+            --status-safe-bg: #DCFCE7;
+            --status-danger: #DC2626;
+            --status-danger-bg: #FEE2E2;
+            --status-warn: #B45309;
+            --status-warn-bg: #FEF3C7;
+            --font-main: 'Lexend', sans-serif;
             --font-mono: 'JetBrains Mono', monospace;
         }
 
@@ -42,147 +41,415 @@
         }
 
         body {
-            background-color: var(--bg-dark);
+            background-color: var(--bg-cream);
             color: var(--text-primary);
             font-family: var(--font-main);
             min-height: 100vh;
-            padding: 30px 20px;
+            padding: 24px 20px 60px;
             display: flex;
-            flex-direction: column;
-            align-items: center;
+            justify-content: center;
         }
 
         .container {
-            max-width: 1100px;
+            max-width: 1200px;
             width: 100%;
         }
 
+        /* Header */
         header {
             display: flex;
             justify-content: space-between;
             align-items: center;
-            margin-bottom: 25px;
-            padding-bottom: 20px;
-            border-bottom: 1px solid var(--bg-card-border);
             flex-wrap: wrap;
-            gap: 15px;
+            gap: 14px;
+            padding-bottom: 18px;
+            margin-bottom: 22px;
+            border-bottom: 1px solid var(--border-subtle);
         }
 
-        .brand-title {
+        .brand-wrap {
             display: flex;
             align-items: center;
             gap: 12px;
         }
 
-        .brand-badge {
-            background: linear-gradient(135deg, #FF6B4A, #C59B27);
-            color: white;
+        .brand-pill {
+            background: var(--text-primary);
+            color: #FFF;
             font-weight: 700;
-            padding: 6px 12px;
-            border-radius: 8px;
-            font-size: 14px;
-            letter-spacing: 1px;
+            font-size: 13px;
+            padding: 7px 14px;
+            border-radius: 999px;
+            letter-spacing: 0.4px;
         }
 
-        h1 {
-            font-size: 24px;
+        .brand-pill span {
+            color: #48E59B;
+        }
+
+        header h1 {
+            font-size: 21px;
             font-weight: 700;
             color: var(--text-primary);
         }
 
-        .status-pill {
-            display: flex;
-            align-items: center;
-            gap: 8px;
-            background: rgba(46, 204, 113, 0.15);
-            border: 1px solid #2ECC71;
-            color: #2ECC71;
-            padding: 6px 16px;
-            border-radius: 30px;
-            font-size: 13px;
-            font-weight: 600;
+        header p {
+            font-size: 12.5px;
+            color: var(--text-muted);
+            margin-top: 2px;
         }
 
-        .pulse-dot {
+        .header-badges {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .pill-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 7px 14px;
+            border-radius: 999px;
+            font-size: 12.5px;
+            font-weight: 600;
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-primary);
+        }
+
+        .pill-badge.online {
+            background: var(--status-safe-bg);
+            border-color: #86EFAC;
+            color: var(--status-safe);
+        }
+
+        .pill-badge.offline {
+            background: var(--status-danger-bg);
+            border-color: #FCA5A5;
+            color: var(--status-danger);
+        }
+
+        .dot {
             width: 8px;
             height: 8px;
             border-radius: 50%;
-            background: #2ECC71;
-            box-shadow: 0 0 10px #2ECC71;
-            animation: pulse 1.5s infinite;
+            background: currentColor;
+        }
+
+        .dot.pulse {
+            animation: pulse 1.6s infinite;
         }
 
         @keyframes pulse {
-            0% {
-                transform: scale(0.95);
-                opacity: 0.8;
-            }
-
-            50% {
-                transform: scale(1.2);
-                opacity: 1;
-            }
-
-            100% {
-                transform: scale(0.95);
-                opacity: 0.8;
-            }
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(1.25); }
         }
 
+        /* Top Device & Virtual ESP32 Bar */
+        .device-bar {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 18px;
+            padding: 16px 20px;
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+        }
+
+        .device-chips {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .chip {
+            padding: 7px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border-subtle);
+            background: #FFF;
+            color: var(--text-secondary);
+            font-family: var(--font-main);
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.15s;
+        }
+
+        .chip.active {
+            background: var(--text-primary);
+            color: #FFF;
+            border-color: var(--text-primary);
+        }
+
+        .chip:hover:not(.active) {
+            border-color: var(--brand-teal);
+            color: var(--brand-teal);
+        }
+
+        .esp-controls {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .led-indicator {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 14px;
+            border-radius: 999px;
+            border: 1px solid var(--border-subtle);
+            background: #F9F7F3;
+            font-size: 12.5px;
+            font-weight: 600;
+        }
+
+        .bulb-dot {
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: #CBD5E1;
+            transition: all 0.2s;
+        }
+
+        .bulb-dot.on {
+            background: #10B981;
+            box-shadow: 0 0 10px #10B981;
+        }
+
+        /* Main Grid */
         .grid {
             display: grid;
-            grid-template-columns: 1.4fr 1fr;
-            gap: 25px;
+            grid-template-columns: 1.15fr 1fr;
+            gap: 20px;
         }
 
-        @media (max-width: 860px) {
+        @media (max-width: 920px) {
             .grid {
                 grid-template-columns: 1fr;
             }
         }
 
+        .col {
+            display: flex;
+            flex-direction: column;
+            gap: 20px;
+        }
+
         .card {
             background: var(--bg-card);
-            border: 1px solid var(--bg-card-border);
-            border-radius: 16px;
-            padding: 24px;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+            border: 1px solid var(--border-subtle);
+            border-radius: 18px;
+            padding: 20px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
         }
 
         .card-header {
-            font-size: 17px;
-            font-weight: 600;
-            margin-bottom: 20px;
             display: flex;
             justify-content: space-between;
             align-items: center;
+            margin-bottom: 14px;
+            gap: 10px;
+        }
+
+        .card-title {
+            font-size: 15.5px;
+            font-weight: 700;
             color: var(--text-primary);
         }
 
-        .form-group {
-            margin-bottom: 18px;
-        }
-
-        label {
-            display: flex;
-            justify-content: space-between;
-            font-size: 13px;
-            color: var(--text-secondary);
-            margin-bottom: 8px;
+        .card-sub {
+            font-size: 12px;
+            color: var(--text-muted);
             font-weight: 500;
         }
 
-        .value-badge {
-            color: var(--text-primary);
-            font-family: var(--font-mono);
+        /* Buttons */
+        button {
+            font-family: var(--font-main);
+            cursor: pointer;
+            border: none;
+            transition: all 0.15s;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 6px;
+            padding: 10px 16px;
+            border-radius: 999px;
+            font-size: 13px;
             font-weight: 600;
+        }
+
+        .btn-black {
+            background: var(--text-primary);
+            color: #FFF;
+        }
+
+        .btn-black:hover {
+            background: #333;
+        }
+
+        .btn-teal {
+            background: var(--brand-teal);
+            color: #FFF;
+        }
+
+        .btn-teal:hover {
+            filter: brightness(1.08);
+        }
+
+        .btn-terracotta {
+            background: var(--brand-terracotta);
+            color: #FFF;
+        }
+
+        .btn-terracotta:hover {
+            filter: brightness(1.08);
+        }
+
+        .btn-outline {
+            background: #FFF;
+            border: 1.5px solid var(--border-subtle);
+            color: var(--text-primary);
+        }
+
+        .btn-outline:hover {
+            border-color: var(--text-primary);
+        }
+
+        .btn-danger {
+            background: var(--status-danger-bg);
+            border: 1.5px solid #FCA5A5;
+            color: var(--status-danger);
+        }
+
+        .btn-danger:hover {
+            background: var(--status-danger);
+            color: #FFF;
+            border-color: var(--status-danger);
+        }
+
+        .btn-sm {
+            padding: 7px 12px;
+            font-size: 12px;
+        }
+
+        /* Scenario Grid */
+        .scenario-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+        }
+
+        @media (max-width: 520px) {
+            .scenario-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .scenario-btn {
+            text-align: left;
+            background: #FCFBF8;
+            border: 1.5px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 12px 14px;
+            display: flex;
+            flex-direction: column;
+            gap: 3px;
+        }
+
+        .scenario-btn:hover {
+            border-color: var(--brand-terracotta);
+            background: #FFF;
+            transform: translateY(-1px);
+        }
+
+        .scenario-btn strong {
+            font-size: 13px;
+            color: var(--text-primary);
+        }
+
+        .scenario-btn span {
+            font-size: 11.5px;
+            color: var(--text-muted);
+        }
+
+        .scenario-btn.danger strong {
+            color: var(--status-danger);
+        }
+
+        .scenario-btn.teal strong {
+            color: var(--brand-teal);
+        }
+
+        .scenario-btn.safe strong {
+            color: var(--status-safe);
+        }
+
+        /* Cooking Session Box */
+        .session-status-bar {
+            background: #FAF7F2;
+            border: 1px solid var(--border-subtle);
+            border-radius: 14px;
+            padding: 14px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+
+        .session-timer {
+            font-size: 24px;
+            font-weight: 700;
+            color: var(--brand-teal);
+            font-family: var(--font-mono);
+        }
+
+        .ff-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+        }
+
+        /* Sliders */
+        .form-group {
+            margin-bottom: 14px;
+        }
+
+        .form-group label {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12.5px;
+            font-weight: 600;
+            color: var(--text-secondary);
+            margin-bottom: 6px;
+        }
+
+        .val-pill {
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--text-primary);
         }
 
         input[type="range"] {
             width: 100%;
-            height: 8px;
-            background: #21262D;
-            border-radius: 4px;
+            height: 7px;
+            border-radius: 999px;
+            background: #E8E3DA;
             outline: none;
             -webkit-appearance: none;
             cursor: pointer;
@@ -190,464 +457,331 @@
 
         input[type="range"]::-webkit-slider-thumb {
             -webkit-appearance: none;
-            width: 20px;
-            height: 20px;
-            border-radius: 50%;
-            background: #D1D5DB;
-            border: 2px solid #6B7280;
-            cursor: pointer;
-            transition: transform 0.1s;
-        }
-
-        input[type="range"]::-webkit-slider-thumb:hover {
-            transform: scale(1.15);
-        }
-
-        .input-text,
-        select {
-            width: 100%;
-            background: #21262D;
-            border: 1px solid var(--bg-card-border);
-            border-radius: 8px;
-            padding: 10px 14px;
-            color: var(--text-primary);
-            font-family: var(--font-main);
-            font-size: 14px;
-            outline: none;
-            transition: border 0.2s;
-        }
-
-        .input-text:focus,
-        select:focus {
-            border-color: var(--accent-gold);
-        }
-
-        .checkbox-group {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            background: #21262D;
-            padding: 12px 14px;
-            border-radius: 8px;
-            border: 1px solid var(--bg-card-border);
-            cursor: pointer;
-        }
-
-        .checkbox-group input {
-            cursor: pointer;
             width: 18px;
             height: 18px;
+            border-radius: 50%;
+            background: var(--brand-terracotta);
+            border: 2px solid #FFF;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
         }
 
-        /* Buttons */
-        .btn-row {
-            display: flex;
-            gap: 12px;
-            margin-top: 20px;
-            flex-wrap: wrap;
-        }
-
-        button {
-            cursor: pointer;
-            font-family: var(--font-main);
-            font-size: 14px;
-            font-weight: 600;
-            padding: 12px 20px;
-            border-radius: 10px;
-            border: none;
-            transition: all 0.2s;
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-        }
-
-        .btn-primary {
-            background: linear-gradient(135deg, #C59B27, #E0BA55);
-            color: #111;
-            flex: 1;
-        }
-
-        .btn-primary:hover {
-            box-shadow: 0 4px 16px rgba(197, 155, 39, 0.4);
-            transform: translateY(-1px);
-        }
-
-        .btn-danger {
-            background: rgba(255, 77, 77, 0.15);
-            border: 1px solid var(--accent-red);
-            color: var(--accent-red);
-        }
-
-        .btn-danger:hover {
-            background: var(--accent-red);
-            color: white;
-            box-shadow: 0 4px 16px rgba(255, 77, 77, 0.4);
-        }
-
-        .preset-grid {
+        .toggle-row {
             display: grid;
             grid-template-columns: 1fr 1fr;
             gap: 10px;
-            margin-top: 15px;
+            margin-bottom: 14px;
         }
 
-        .btn-preset {
-            background: #21262D;
-            border: 1px solid var(--bg-card-border);
-            color: var(--text-primary);
+        .check-box {
+            display: flex;
+            align-items: center;
+            gap: 8px;
             padding: 10px 12px;
+            border-radius: 12px;
+            border: 1.5px solid var(--border-subtle);
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            background: #FFF;
+        }
+
+        .check-box input {
+            width: 16px;
+            height: 16px;
+            accent-color: var(--brand-teal);
+        }
+
+        select,
+        .input-outlined {
+            border: 1.5px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 8px 12px;
+            font-family: var(--font-main);
             font-size: 13px;
-            text-align: left;
-            border-radius: 8px;
+            background: transparent;
+            color: var(--text-primary);
+            outline: none;
+        }
+
+        select:focus,
+        .input-outlined:focus {
+            border-color: var(--text-primary);
+        }
+
+        /* Live Inspector Lists */
+        .sync-tabs {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 12px;
+        }
+
+        .mini-list {
             display: flex;
             flex-direction: column;
-            gap: 4px;
-        }
-
-        .btn-preset span.desc {
-            font-size: 11px;
-            color: var(--text-secondary);
-            font-weight: 400;
-        }
-
-        .btn-preset:hover {
-            border-color: var(--accent-cyan);
-            background: #2A313C;
-        }
-
-        /* Realtime Feedback */
-        .live-box {
-            background: #090D13;
-            border: 1px solid #21262D;
-            border-radius: 12px;
-            padding: 16px;
-            font-family: var(--font-mono);
-            font-size: 12px;
-            max-height: 280px;
+            gap: 8px;
+            max-height: 220px;
             overflow-y: auto;
-            color: #7EE787;
-            white-space: pre-wrap;
-            line-height: 1.6;
         }
 
-        .toast-banner {
-            position: fixed;
-            bottom: 24px;
-            right: 24px;
-            background: #238636;
-            color: white;
-            padding: 12px 20px;
-            border-radius: 8px;
-            font-weight: 500;
-            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
-            display: none;
-            animation: slideIn 0.3s;
-            z-index: 1000;
-        }
-
-        @keyframes slideIn {
-            from {
-                transform: translateY(20px);
-                opacity: 0;
-            }
-
-            to {
-                transform: translateY(0);
-                opacity: 1;
-            }
-        }
-
-        /* Auth panel */
-        .auth-panel {
-            background: var(--bg-card);
-            border: 1px solid var(--bg-card-border);
-            border-radius: 16px;
-            padding: 28px;
-            margin-bottom: 25px;
+        .mini-item {
+            background: #FCFBF8;
+            border: 1px solid var(--border-subtle);
+            border-radius: 12px;
+            padding: 10px 12px;
+            font-size: 12px;
             display: flex;
-            align-items: center;
             justify-content: space-between;
-            gap: 20px;
-            flex-wrap: wrap;
-        }
-
-        .auth-user-info {
-            display: flex;
             align-items: center;
-            gap: 14px;
+            gap: 10px;
         }
 
-        .auth-avatar {
-            width: 48px;
-            height: 48px;
-            border-radius: 50%;
-            background: linear-gradient(135deg, #C59B27, #E0BA55);
-            display: flex;
-            align-items: center;
-            justify-content: center;
-            font-weight: 700;
-            font-size: 18px;
-            color: #111;
-            flex-shrink: 0;
-        }
-
-        .auth-name {
-            font-weight: 600;
-            font-size: 16px;
-        }
-
-        .auth-email {
-            font-size: 13px;
-            color: var(--text-secondary);
+        .mini-item .meta {
+            color: var(--text-muted);
+            font-size: 11px;
             margin-top: 2px;
         }
 
-        .auth-login-form {
-            display: flex;
-            gap: 12px;
-            flex-wrap: wrap;
-            align-items: center;
+        .live-console {
+            background: #1C1C1C;
+            color: #A7F3D0;
+            font-family: var(--font-mono);
+            font-size: 11.5px;
+            border-radius: 14px;
+            padding: 14px;
+            max-height: 185px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            line-height: 1.55;
         }
 
-        .auth-login-form input {
-            background: #21262D;
-            border: 1px solid var(--bg-card-border);
-            border-radius: 8px;
-            padding: 10px 14px;
-            color: var(--text-primary);
-            font-family: var(--font-main);
-            font-size: 14px;
-            outline: none;
-            width: 200px;
-        }
-
-        .auth-login-form input:focus {
-            border-color: var(--accent-gold);
-        }
-
-        .btn-auth {
-            background: linear-gradient(135deg, #C59B27, #E0BA55);
-            color: #111;
-            border: none;
-            padding: 10px 20px;
-            border-radius: 8px;
-            font-weight: 600;
-            font-size: 14px;
-            cursor: pointer;
-            white-space: nowrap;
-        }
-
-        .btn-signout {
-            background: rgba(255, 77, 77, 0.1);
-            border: 1px solid var(--accent-red);
-            color: var(--accent-red);
-            padding: 8px 16px;
-            border-radius: 8px;
-            font-weight: 600;
+        .toast {
+            position: fixed;
+            bottom: 22px;
+            right: 22px;
+            background: var(--text-primary);
+            color: #FFF;
+            padding: 11px 18px;
+            border-radius: 999px;
             font-size: 13px;
-            cursor: pointer;
+            font-weight: 600;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+            display: none;
+            z-index: 999;
         }
     </style>
 </head>
 
 <body>
-
     <div class="container">
+        <!-- Header -->
         <header>
-            <div class="brand-title">
-                <span class="brand-badge">DEMO CONTROLLER</span>
-                <h1>StoveAide Hardware Simulation Suite</h1>
+            <div class="brand-wrap">
+                <div class="brand-pill">Stove<span>Aide</span></div>
+                <div>
+                    <h1>Campus IoT Simulator &amp; Live Monitor</h1>
+                    <p>100% Firebase RTDB • Instant Demo Console for Notifications, Calendar &amp; Multi-Stove</p>
+                </div>
             </div>
-            <div class="status-pill" id="connStatus">
-                <div class="pulse-dot"></div>
-                <span>Firebase Connected</span>
+            <div class="header-badges">
+                <div class="pill-badge" id="badgeAlertLimit">App Alert Limit: --</div>
+                <div class="pill-badge online" id="badgeRtdb">
+                    <span class="dot pulse"></span> RTDB Connected
+                </div>
             </div>
         </header>
 
-        <!-- Auth Panel: shows login form or current user -->
-        <div class="auth-panel" id="authPanel">
-            <!-- Signed-out state -->
-            <div id="authSignedOut" style="width:100%;">
-                <p style="color:var(--text-secondary); margin-bottom: 14px; font-size:14px;">🔐 Sign in with your
-                    StoveAide account to push telemetry to <strong>your</strong> device data.</p>
-                <div class="auth-login-form">
-                    <input type="email" id="authEmail" placeholder="your@email.com" />
-                    <input type="password" id="authPassword" placeholder="Password" />
-                    <button class="btn-auth" onclick="signIn()">Sign In</button>
-                </div>
-                <p style="color:var(--accent-red); font-size:12px; margin-top:8px;" id="authError"></p>
+        <!-- Multi-Stove & Virtual ESP32 Heartbeat Control Bar -->
+        <div class="device-bar">
+            <div class="device-chips">
+                <span style="font-size:12px;font-weight:700;color:var(--text-muted);margin-right:4px;">Target ESP32:</span>
+                <button class="chip active" id="chipStove1" onclick="selectStove('STOVE-PH-8842')">STOVE-PH-8842 (Primary)</button>
+                <button class="chip" id="chipStove2" onclick="selectStove('STOVE-PH-9902')">STOVE-PH-9902 (Virtual 2nd)</button>
+                <input type="text" id="inputCustomStove" class="input-outlined" style="width:155px;padding:6px 10px;font-size:12px;" value="STOVE-PH-8842" onchange="selectStove(this.value)" title="Custom Stove ID" />
             </div>
 
-            <!-- Signed-in state -->
-            <div id="authSignedIn"
-                style="display:none; width:100%; justify-content: space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-                <div class="auth-user-info">
-                    <div class="auth-avatar" id="authAvatar">?</div>
-                    <div>
-                        <div class="auth-name" id="authDisplayName">Loading...</div>
-                        <div class="auth-email" id="authDisplayEmail"></div>
-                    </div>
+            <div class="esp-controls">
+                <div class="led-indicator" title="Mirrors /devices/{id}/command/targetState from Android LED Control">
+                    <span class="bulb-dot" id="virtualBulb"></span>
+                    <span id="virtualLedText">LED: OFF</span>
                 </div>
-                <button class="btn-signout" onclick="signOut()">Sign Out</button>
+                <button class="btn btn-teal btn-sm" id="btnVirtualEsp" onclick="toggleVirtualEsp()">
+                    ▶ Start Virtual ESP32
+                </button>
+                <span id="heartbeatHint" style="font-size:11.5px;color:var(--text-muted);font-weight:600;">Virtual Heartbeat: OFF</span>
             </div>
         </div>
 
-        <div id="mainControls" style="display:none;">
-            <div class="grid">
-                <!-- Left Panel: Manual Controls -->
+        <div class="grid">
+            <!-- LEFT COLUMN: Session Recorder + Manual Sliders -->
+            <div class="col">
+                <!-- 1. Cooking Session Recorder (for Stove Usage Calendar) -->
                 <div class="card">
                     <div class="card-header">
-                        <span>Manual Telemetry Adjuster</span>
-                        <span style="font-size: 12px; color: var(--accent-gold);">ESP32 Simulation</span>
+                        <div>
+                            <div class="card-title">Cooking Session Recorder</div>
+                            <div class="card-sub">Demonstrates real start/end times saved to Stove Usage Calendar</div>
+                        </div>
+                        <select id="selLogSection" style="font-size:12px;padding:6px 10px;">
+                            <option value="Today">Save under: Today</option>
+                            <option value="Last Week">Save under: Last Week</option>
+                        </select>
                     </div>
 
-                    <div class="form-group">
-                        <label>Stove ID Target
-                            <span class="value-badge" id="lblStoveId">STOVE-PH-8842</span>
-                        </label>
-                        <input type="text" id="inputStoveId" class="input-text" value="STOVE-PH-8842" />
+                    <div class="session-status-bar">
+                        <div>
+                            <div style="font-size:11.5px;color:var(--text-muted);font-weight:600;" id="sessionStateLabel">NO ACTIVE SESSION</div>
+                            <div style="font-size:12.5px;color:var(--text-secondary);margin-top:2px;" id="sessionTimeRange">Click Start Cooking to begin tracking</div>
+                        </div>
+                        <div class="session-timer" id="sessionTimerDisplay">0 min</div>
                     </div>
 
-                    <!-- 1. Burner Level (1-10) -->
-                    <div class="form-group">
-                        <label>Burner Level (Dial Intensity 1 - 10)
-                            <span class="value-badge" style="color: var(--accent-cyan);" id="valBurnerLevel">5.5</span>
-                        </label>
-                        <input type="range" id="rngBurnerLevel" min="1" max="10" step="0.5" value="5.5"
-                            oninput="updateValues()" />
+                    <div class="ff-row">
+                        <button class="btn btn-teal btn-sm" id="btnStartSession" onclick="startCookingSession()">▶ Start Cooking</button>
+                        <button class="btn btn-outline btn-sm" onclick="fastForwardSession(5)">+5m</button>
+                        <button class="btn btn-outline btn-sm" onclick="fastForwardSession(15)">+15m</button>
+                        <button class="btn btn-outline btn-sm" onclick="fastForwardSession(30)">+30m</button>
+                        <button class="btn btn-outline btn-sm" onclick="fastForwardSession(60)">+1 hr</button>
+                        <button class="btn btn-black btn-sm" id="btnEndSession" onclick="endAndSaveSession()">■ End &amp; Save to Calendar</button>
                     </div>
 
-                    <!-- 2. Burner Temperature (Safe -> Extreme, 25°C - 320°C) -->
-                    <div class="form-group">
-                        <label>Burner Temperature (°C / 1 - 10 Scale)
-                            <span class="value-badge" style="color: var(--accent-cyan);" id="valBurnerTemp">145°C
-                                (Scale: 5.5)</span>
-                        </label>
-                        <input type="range" id="rngBurnerTemp" min="1" max="10" step="0.1" value="5.5"
-                            oninput="updateValues()" />
-                    </div>
-
-                    <!-- 3. Gas Status (Safe -> Extreme, 0 - 1500 PPM) -->
-                    <div class="form-group">
-                        <label>Gas Sensor PPM (Safe -> Extreme)
-                            <span class="value-badge" style="color: var(--accent-teal);" id="valGasTemp">45 PPM (Scale:
-                                4.5)</span>
-                        </label>
-                        <input type="range" id="rngGasTemp" min="1" max="10" step="0.1" value="4.5"
-                            oninput="updateValues()" />
-                    </div>
-
-                    <!-- 4. Flame Behavior (Safe -> Extreme) -->
-                    <div class="form-group">
-                        <label>Flame Stability (Safe -> Extreme)
-                            <span class="value-badge" style="color: var(--accent-green);" id="valFlameBehavior">Score:
-                                3.5 (Steady Blue)</span>
-                        </label>
-                        <input type="range" id="rngFlameBehavior" min="1" max="10" step="0.1" value="3.5"
-                            oninput="updateValues()" />
-                    </div>
-
-                    <!-- 5. Active Cooking Minutes -->
-                    <div class="form-group">
-                        <label>Active Cooking Minutes
-                            <span class="value-badge" id="valActiveMinutes">18 mins</span>
-                        </label>
-                        <input type="range" id="rngActiveMinutes" min="0" max="300" step="1" value="18"
-                            oninput="updateValues()" />
-                    </div>
-
-                    <!-- Toggles: Flame & Valve -->
-                    <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 20px;">
-                        <label class="checkbox-group">
-                            <input type="checkbox" id="chkFlameDetected" checked />
-                            <span style="color: var(--text-primary); font-size: 13px;">Flame Detected</span>
-                        </label>
-                        <label class="checkbox-group">
-                            <input type="checkbox" id="chkValveOpen" checked />
-                            <span style="color: var(--text-primary); font-size: 13px;">LPG Valve Open</span>
-                        </label>
-                    </div>
-
-                    <!-- Main Action Buttons -->
-                    <div class="btn-row">
-                        <button class="btn-primary" onclick="pushLiveTelemetry()">
-                            🚀 Push Live Telemetry to App
-                        </button>
-                        <button class="btn-primary"
-                            style="background: linear-gradient(135deg, #38A1FF, #0077EE); color: white;"
-                            onclick="addCalendarLog()">
-                            📅 Add to Calendar Log
-                        </button>
+                    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;padding-top:10px;border-top:1px solid var(--border-subtle);">
+                        <span style="font-size:11.5px;color:var(--text-muted);">Need data for the Trend Chart or Multi-Select Delete?</span>
+                        <button class="btn btn-outline btn-sm" onclick="seedSampleCalendarLogs()">+ Seed 4 Sample Sessions</button>
                     </div>
                 </div>
 
-                <!-- Right Panel: Scenarios & Output Log -->
-                <div style="display: flex; flex-direction: column; gap: 20px;">
-                    <!-- Preset Scenarios -->
-                    <div class="card">
-                        <div class="card-header">
-                            <span>One-Click Simulation Presets</span>
-                            <span style="font-size: 12px; color: var(--text-secondary);">Test Android Alerts</span>
+                <!-- 2. Manual Sensor Telemetry Adjuster -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Manual Sensor Telemetry</div>
+                            <div class="card-sub">Simulates HW-072 Flame, MLX90614 Temp &amp; MQ-2 Gas directly to RTDB</div>
                         </div>
+                        <span style="font-size:11.5px;font-weight:600;color:var(--brand-terracotta);" id="lblDerivedStatus">STANDBY</span>
+                    </div>
 
-                        <div class="preset-grid">
-                            <button class="btn-preset" onclick="setPreset('safe')">
-                                <span style="color: var(--accent-green); font-weight: 600;">🟢 Safe Cooking</span>
-                                <span class="desc">11m • Low Temp (95°C) • 0 PPM</span>
-                            </button>
+                    <div class="form-group">
+                        <label>Burner Temperature (MLX90614) <span class="val-pill" id="valTemp">0°C</span></label>
+                        <input type="range" id="rngTemp" min="0" max="320" step="1" value="0" oninput="refreshSliderLabels()" />
+                    </div>
 
-                            <button class="btn-preset" onclick="setPreset('normal')">
-                                <span style="color: var(--accent-blue); font-weight: 600;">🔵 Normal Stew</span>
-                                <span class="desc">18m • Moderate (145°C) • Steady</span>
-                            </button>
+                    <div class="form-group">
+                        <label>LPG Gas Level (MQ-2 Sensor) <span class="val-pill" id="valGas">0 PPM • Safe</span></label>
+                        <input type="range" id="rngGas" min="0" max="1000" step="5" value="0" oninput="refreshSliderLabels()" />
+                    </div>
 
-                            <button class="btn-preset" onclick="setPreset('heat_spike')">
-                                <span style="color: var(--accent-red); font-weight: 600;">🔥 Thermal Overheat</span>
-                                <span class="desc">Pan boil-dry (>285°C) • High Spike</span>
-                            </button>
+                    <div class="form-group">
+                        <label>Active Cooking Duration <span class="val-pill" id="valMinutes">0 min</span></label>
+                        <input type="range" id="rngMinutes" min="0" max="360" step="1" value="0" oninput="refreshSliderLabels()" />
+                    </div>
 
-                            <button class="btn-preset" onclick="setPreset('gas_leak')">
-                                <span style="color: var(--accent-red); font-weight: 600;">⚠️ Gas Leak / Flameout</span>
-                                <span class="desc">Flame OFF • 850 PPM LPG</span>
-                            </button>
-
-                            <button class="btn-preset" onclick="setPreset('unattended')">
-                                <span style="color: #F59E0B; font-weight: 600;">⏱️ 2+ Hours Active</span>
-                                <span class="desc">120m • Hourly alert if app closed</span>
-                            </button>
-
-                            <button class="btn-preset" onclick="setPreset('turn_off')">
-                                <span style="color: #9CA3AF; font-weight: 600;">⏹️ Turn Off Stove</span>
-                                <span class="desc">0 mins • Safe shutdown</span>
-                            </button>
+                    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">
+                        <div class="form-group">
+                            <label>Burner Level <span class="val-pill" id="valBurner">5.0</span></label>
+                            <input type="range" id="rngBurner" min="1" max="10" step="0.5" value="5" oninput="refreshSliderLabels()" />
                         </div>
-
-                        <div style="margin-top: 15px;">
-                            <button class="btn-danger" style="width: 100%;" onclick="triggerImmediateSpikeAlert()">
-                                🚨 Force Trigger Android Notification Alert ("Are you still using your stove?")
-                            </button>
+                        <div class="form-group">
+                            <label>Flame Stability <span class="val-pill" id="valFlameScore">3.5</span></label>
+                            <input type="range" id="rngFlameScore" min="1" max="10" step="0.5" value="3.5" oninput="refreshSliderLabels()" />
                         </div>
                     </div>
 
-                    <!-- Live Stream Feed -->
-                    <div class="card" style="flex: 1;">
-                        <div class="card-header">
-                            <span>Live Firestore Feed</span>
-                            <span style="font-size: 11px; color: var(--text-secondary);">Last sync: <span
-                                    id="lastSyncTime">Just now</span></span>
-                        </div>
-                        <div class="live-box" id="liveConsole">Connecting to Firestore stoves/STOVE-PH-8842...</div>
+                    <div class="toggle-row">
+                        <label class="check-box">
+                            <input type="checkbox" id="chkFlame" onchange="refreshSliderLabels()" />
+                            Flame Detected (HW-072)
+                        </label>
+                        <label class="check-box">
+                            <input type="checkbox" id="chkValve" onchange="refreshSliderLabels()" />
+                            LPG Valve Open
+                        </label>
+                    </div>
+
+                    <div style="display:flex;gap:10px;flex-wrap:wrap;">
+                        <button class="btn btn-black" style="flex:1;" onclick="pushLiveTelemetry()">Push Live Sensor Data</button>
+                        <button class="btn btn-outline" onclick="saveCurrentAsCalendarLog()">Save Snapshot to Calendar</button>
                     </div>
                 </div>
             </div>
-        </div>
-    </div><!-- /mainControls -->
 
-    <div class="toast-banner" id="toast">Changes synchronized successfully!</div>
+            <!-- RIGHT COLUMN: Notification Scenarios + Live Sync Inspector -->
+            <div class="col">
+                <!-- 3. One-Click Notification Scenarios -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Notification &amp; Safety Scenarios</div>
+                            <div class="card-sub">Matches every Notification filter chip (zero duplicates)</div>
+                        </div>
+                    </div>
+
+                    <div class="scenario-grid">
+                        <button class="scenario-btn teal" onclick="runScenario('time_limit')">
+                            <strong>⏱️ Hit User's Alert Limit</strong>
+                            <span id="descTimeLimit">Sets duration to app's saved limit</span>
+                        </button>
+
+                        <button class="scenario-btn danger" onclick="runScenario('high_heat')">
+                            <strong>🔥 High Heat Spike</strong>
+                            <span>285°C • Flame ON • Dangerous</span>
+                        </button>
+
+                        <button class="scenario-btn danger" onclick="runScenario('gas_leak')">
+                            <strong>⚠️ LPG Gas Leak</strong>
+                            <span>680 PPM • Valve Open • Dangerous</span>
+                        </button>
+
+                        <button class="scenario-btn danger" onclick="runScenario('flameout')">
+                            <strong>💨 Flameout Detected</strong>
+                            <span>Valve Open + Flame OFF • 12 min</span>
+                        </button>
+
+                        <button class="scenario-btn danger" onclick="runScenario('offline')">
+                            <strong>🔌 Simulate Unplug / Offline</strong>
+                            <span>Stops Virtual ESP32 heartbeat (~18s)</span>
+                        </button>
+
+                        <button class="scenario-btn safe" onclick="runScenario('stove_off')">
+                            <strong>✅ Stove Off (Monitoring)</strong>
+                            <span>0°C • 0 PPM • 0m • Safe Standby</span>
+                        </button>
+                    </div>
+
+                    <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border-subtle);display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <label style="display:flex;align-items:center;gap:7px;font-size:12px;color:var(--text-secondary);cursor:pointer;">
+                            <input type="checkbox" id="chkDirectNotif" style="width:15px;height:15px;accent-color:var(--brand-terracotta);" />
+                            Also write directly to RTDB notifications (use only if Android app is closed)
+                        </label>
+                    </div>
+                </div>
+
+                <!-- 4. Live RTDB Side-by-Side Sync Inspector -->
+                <div class="card">
+                    <div class="card-header">
+                        <div>
+                            <div class="card-title">Live Firebase RTDB Sync</div>
+                            <div class="card-sub">Mirrors Calendar &amp; Notifications on your Android app in real time</div>
+                        </div>
+                        <span style="font-size:11.5px;color:var(--text-muted);" id="lblLastSync">--</span>
+                    </div>
+
+                    <div class="sync-tabs">
+                        <button class="chip active" id="tabLogs" onclick="switchInspectorTab('logs')">Calendar Logs (<span id="countLogs">0</span>)</button>
+                        <button class="chip" id="tabNotifs" onclick="switchInspectorTab('notifs')">Notifications (<span id="countNotifs">0</span>)</button>
+                        <button class="chip" id="tabConsole" onclick="switchInspectorTab('console')">Event Console</button>
+                    </div>
+
+                    <div id="panelLogs" class="mini-list"></div>
+                    <div id="panelNotifs" class="mini-list" style="display:none;"></div>
+                    <div id="panelConsole" class="live-console" style="display:none;">Ready — connected to StoveAide Realtime Database.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="toast" id="toast">Synced to Firebase RTDB!</div>
 
     <script>
-        // 1. Firebase Initialization
         const firebaseConfig = {
             apiKey: "AIzaSyCKB5BUPdMx7QYwoObJ-8ZExmW2JcguplQ",
             authDomain: "stoveaide.firebaseapp.com",
@@ -659,389 +793,528 @@
         if (!firebase.apps.length) {
             firebase.initializeApp(firebaseConfig);
         }
-        const db = firebase.firestore();
         const rtdb = firebase.database();
-        const auth = firebase.auth();
 
-        // Auth state observer
-        auth.onAuthStateChanged(user => {
-            const signedOutEl = document.getElementById('authSignedOut');
-            const signedInEl = document.getElementById('authSignedIn');
-            const mainControls = document.getElementById('mainControls');
+        // State
+        let currentStoveId = "STOVE-PH-8842";
+        let currentMaxAlertMinutes = 60;
+        let virtualEspRunning = false;
+        let virtualHeartbeatTimer = null;
+        let currentLedState = false;
+        let activeSession = null; // { startTimestamp, minutes, maxTemp, maxGas }
+        let activeListeners = [];
+        let activeTab = "logs";
 
-            if (user) {
-                signedOutEl.style.display = 'none';
-                signedInEl.style.display = 'flex';
-                mainControls.style.display = 'block';
+        function showToast(msg) {
+            const el = document.getElementById("toast");
+            el.textContent = msg;
+            el.style.display = "block";
+            clearTimeout(el._t);
+            el._t = setTimeout(() => { el.style.display = "none"; }, 2800);
+        }
 
-                const name = user.displayName || user.email.split('@')[0];
-                const initials = name.split(' ').map(p => p[0]).join('').toUpperCase().slice(0, 2);
-                document.getElementById('authAvatar').textContent = initials || '?';
-                document.getElementById('authDisplayName').textContent = name;
-                document.getElementById('authDisplayEmail').textContent = user.email;
+        function logEvent(msg) {
+            const now = new Date().toLocaleTimeString();
+            document.getElementById("lblLastSync").textContent = now;
+            const el = document.getElementById("panelConsole");
+            el.textContent = `[${now}] ${msg}\n` + el.textContent.slice(0, 2000);
+        }
 
-                // Load stove ID from Firestore user profile
-                db.collection('users').doc(user.uid).get().then(doc => {
-                    if (doc.exists && doc.data().stoveDeviceId) {
-                        document.getElementById('inputStoveId').value = doc.data().stoveDeviceId;
-                        document.getElementById('lblStoveId').textContent = doc.data().stoveDeviceId;
-                    }
-                    listenToLiveStove();
-                }).catch(() => { listenToLiveStove(); });
+        function formatDuration(mins) {
+            if (mins < 60) return `${mins} min`;
+            if (mins % 60 === 0) {
+                const h = mins / 60;
+                return `${h} ${h === 1 ? "hr" : "hrs"}`;
+            }
+            return `${Math.floor(mins / 60)}h ${mins % 60}m`;
+        }
 
-                logConsole('✅ Signed in as ' + user.email);
+        // ------------------------------------------------------------
+        // Multi-Stove Switching & Live RTDB Listeners
+        // ------------------------------------------------------------
+        function detachListeners() {
+            activeListeners.forEach(({ ref, fn }) => ref.off("value", fn));
+            activeListeners = [];
+        }
+
+        function selectStove(stoveId) {
+            const clean = (stoveId || "STOVE-PH-8842").trim();
+            if (!clean) return;
+            currentStoveId = clean;
+            document.getElementById("inputCustomStove").value = clean;
+            document.getElementById("chipStove1").classList.toggle("active", clean === "STOVE-PH-8842");
+            document.getElementById("chipStove2").classList.toggle("active", clean === "STOVE-PH-9902");
+            bindStoveListeners();
+            if (virtualEspRunning) sendVirtualHeartbeat();
+            logEvent(`Switched target device to ${clean}`);
+        }
+
+        function bindStoveListeners() {
+            detachListeners();
+
+            // 1. Live Stove Node (syncs maxAlertMinutes & current readings)
+            const stoveRef = rtdb.ref(`stoves/${currentStoveId}`);
+            const stoveFn = snap => {
+                const data = snap.val();
+                if (!data) return;
+                if (typeof data.maxAlertMinutes === "number" && data.maxAlertMinutes > 0) {
+                    currentMaxAlertMinutes = data.maxAlertMinutes;
+                    document.getElementById("badgeAlertLimit").textContent =
+                        `App Alert Limit: ${formatDuration(currentMaxAlertMinutes)}`;
+                    document.getElementById("descTimeLimit").textContent =
+                        `Sets active time to ${currentMaxAlertMinutes} min (${formatDuration(currentMaxAlertMinutes)})`;
+                }
+            };
+            stoveRef.on("value", stoveFn);
+            activeListeners.push({ ref: stoveRef, fn: stoveFn });
+
+            // 2. Virtual LED Command Mirror
+            const ledRef = rtdb.ref(`devices/${currentStoveId}/command/targetState`);
+            const ledFn = snap => {
+                const target = snap.val() === true;
+                currentLedState = target;
+                document.getElementById("virtualBulb").classList.toggle("on", target);
+                document.getElementById("virtualLedText").textContent = target ? "LED: ON" : "LED: OFF";
+                if (virtualEspRunning) {
+                    rtdb.ref(`devices/${currentStoveId}/status`).update({ actualState: target });
+                    logEvent(`LED command received from app -> ${target ? "ON" : "OFF"} (confirmed)`);
+                }
+            };
+            ledRef.on("value", ledFn);
+            activeListeners.push({ ref: ledRef, fn: ledFn });
+
+            // 3. Calendar Usage Logs Mirror
+            const logsRef = rtdb.ref(`stoves/${currentStoveId}/usage_logs`);
+            const logsFn = snap => {
+                const raw = snap.val() || {};
+                const list = Object.values(raw).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                document.getElementById("countLogs").textContent = list.length;
+                const container = document.getElementById("panelLogs");
+                if (list.length === 0) {
+                    container.innerHTML = `<div class="mini-item"><span>No calendar logs yet. Start &amp; end a cooking session or click Seed.</span></div>`;
+                    return;
+                }
+                container.innerHTML = list.slice(0, 12).map(l => `
+                    <div class="mini-item">
+                        <div>
+                            <strong>${escapeHtml(l.dateLabel || l.dateShort || "Today")} • ${escapeHtml(l.status || "Safe")}</strong>
+                            <div class="meta">${escapeHtml(l.startTime || "")} - ${escapeHtml(l.endTime || "")} (${l.durationMinutes || 0} min) • ${escapeHtml(l.section || "Today")}</div>
+                        </div>
+                        <button class="btn btn-outline btn-sm" onclick="deleteSingleLog('${escapeHtml(l.id)}')">Delete</button>
+                    </div>
+                `).join("");
+            };
+            logsRef.on("value", logsFn);
+            activeListeners.push({ ref: logsRef, fn: logsFn });
+
+            // 4. Notifications Mirror
+            const notifRef = rtdb.ref(`stoves/${currentStoveId}/notifications`);
+            const notifFn = snap => {
+                const raw = snap.val() || {};
+                const list = Object.values(raw).sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+                document.getElementById("countNotifs").textContent = list.length;
+                const container = document.getElementById("panelNotifs");
+                if (list.length === 0) {
+                    container.innerHTML = `<div class="mini-item"><span>No notifications recorded yet.</span></div>`;
+                    return;
+                }
+                container.innerHTML = list.slice(0, 12).map(n => `
+                    <div class="mini-item">
+                        <div>
+                            <strong>${escapeHtml(n.dateLabel || "Today")} • ${escapeHtml(n.timeLabel || "")}</strong>
+                            <div class="meta">${escapeHtml(n.message || "")}</div>
+                        </div>
+                        <button class="btn btn-outline btn-sm" onclick="deleteSingleNotif('${escapeHtml(n.id)}')">Delete</button>
+                    </div>
+                `).join("");
+            };
+            notifRef.on("value", notifFn);
+            activeListeners.push({ ref: notifRef, fn: notifFn });
+        }
+
+        function escapeHtml(str) {
+            return String(str).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        }
+
+        // ------------------------------------------------------------
+        // Virtual ESP32 Heartbeat (Online / Simulate Unplug)
+        // ------------------------------------------------------------
+        function toggleVirtualEsp() {
+            if (virtualEspRunning) {
+                stopVirtualEsp();
             } else {
-                signedOutEl.style.display = 'block';
-                signedInEl.style.display = 'none';
-                mainControls.style.display = 'none';
+                startVirtualEsp();
             }
-        });
+        }
 
-        function signIn() {
-            const email = document.getElementById('authEmail').value.trim();
-            const password = document.getElementById('authPassword').value;
-            document.getElementById('authError').textContent = '';
-            if (!email || !password) {
-                document.getElementById('authError').textContent = 'Please enter email and password.';
-                return;
-            }
-            auth.signInWithEmailAndPassword(email, password).catch(err => {
-                document.getElementById('authError').textContent = err.message;
+        function startVirtualEsp() {
+            virtualEspRunning = true;
+            const btn = document.getElementById("btnVirtualEsp");
+            btn.textContent = "⏹ Stop Virtual ESP32";
+            btn.className = "btn btn-danger btn-sm";
+            document.getElementById("heartbeatHint").textContent = "Heartbeat: ONLINE (every 5s)";
+            document.getElementById("heartbeatHint").style.color = "var(--status-safe)";
+            sendVirtualHeartbeat();
+            clearInterval(virtualHeartbeatTimer);
+            virtualHeartbeatTimer = setInterval(sendVirtualHeartbeat, 5000);
+            showToast(`Virtual ESP32 (${currentStoveId}) is now ONLINE`);
+            logEvent(`Started Virtual ESP32 heartbeat for ${currentStoveId}`);
+        }
+
+        function stopVirtualEsp() {
+            virtualEspRunning = false;
+            clearInterval(virtualHeartbeatTimer);
+            virtualHeartbeatTimer = null;
+            const btn = document.getElementById("btnVirtualEsp");
+            btn.textContent = "▶ Start Virtual ESP32";
+            btn.className = "btn btn-teal btn-sm";
+            document.getElementById("heartbeatHint").textContent = "Heartbeat Stopped (App offline in ~18s)";
+            document.getElementById("heartbeatHint").style.color = "var(--status-danger)";
+            showToast("Virtual ESP32 unplugged — app will notify in ~18s");
+            logEvent(`Stopped Virtual ESP32 heartbeat for ${currentStoveId}`);
+        }
+
+        async function sendVirtualHeartbeat() {
+            const epochSec = Math.floor(Date.now() / 1000);
+            await rtdb.ref(`devices/${currentStoveId}/status`).update({
+                product: "StoveAide",
+                deviceStatus: "ONLINE",
+                actualState: currentLedState,
+                gpioPin: 23,
+                ipAddress: "192.168.4.20",
+                wifiSsid: "Campus-Demo-WiFi",
+                lastHeartbeat: epochSec
             });
         }
 
-        function signOut() {
-            auth.signOut();
+        // ------------------------------------------------------------
+        // Sliders & Live Telemetry Push
+        // ------------------------------------------------------------
+        function computeStatus(tempC, gasPpm, flame, valve, mins) {
+            if (gasPpm >= 400 || tempC >= 250 || (valve && !flame && mins > 0)) return "DANGEROUS";
+            if (flame || valve || tempC > 40) return "NORMAL";
+            return "STANDBY";
         }
 
-        function logConsole(msg) {
-            const el = document.getElementById("liveConsole");
-            const time = new Date().toLocaleTimeString();
-            el.innerText = `[${time}] ${msg}\n` + el.innerText.slice(0, 800);
-            document.getElementById("lastSyncTime").innerText = time;
+        function refreshSliderLabels() {
+            const tempC = parseInt(document.getElementById("rngTemp").value, 10);
+            const gasPpm = parseInt(document.getElementById("rngGas").value, 10);
+            const mins = parseInt(document.getElementById("rngMinutes").value, 10);
+            const burner = parseFloat(document.getElementById("rngBurner").value);
+            const flameScore = parseFloat(document.getElementById("rngFlameScore").value);
+            const flame = document.getElementById("chkFlame").checked;
+            const valve = document.getElementById("chkValve").checked;
+
+            const gasTier = gasPpm >= 400 ? "Leak" : gasPpm > 150 ? "Normal" : "Safe";
+            document.getElementById("valTemp").textContent = `${tempC}°C`;
+            document.getElementById("valGas").textContent = `${gasPpm} PPM • ${gasTier}`;
+            document.getElementById("valMinutes").textContent = formatDuration(mins);
+            document.getElementById("valBurner").textContent = burner.toFixed(1);
+            document.getElementById("valFlameScore").textContent = flameScore.toFixed(1);
+            document.getElementById("lblDerivedStatus").textContent = computeStatus(tempC, gasPpm, flame, valve, mins);
         }
 
-        function showToast(message) {
-            const toast = document.getElementById("toast");
-            toast.innerText = message;
-            toast.style.display = "block";
-            setTimeout(() => {
-                toast.style.display = "none";
-            }, 3000);
-        }
+        async function pushLiveTelemetry(overrideMsg = null) {
+            const tempC = parseInt(document.getElementById("rngTemp").value, 10);
+            const gasPpm = parseInt(document.getElementById("rngGas").value, 10);
+            const mins = parseInt(document.getElementById("rngMinutes").value, 10);
+            const burner = parseFloat(document.getElementById("rngBurner").value);
+            const flameScore = parseFloat(document.getElementById("rngFlameScore").value);
+            const flame = document.getElementById("chkFlame").checked;
+            const valve = document.getElementById("chkValve").checked;
+            const status = computeStatus(tempC, gasPpm, flame, valve, mins);
 
-        function updateValues() {
-            const burnerLevel = parseFloat(document.getElementById("rngBurnerLevel").value);
-            const burnerTemp = parseFloat(document.getElementById("rngBurnerTemp").value);
-            const gasTemp = parseFloat(document.getElementById("rngGasTemp").value);
-            const flameScore = parseFloat(document.getElementById("rngFlameBehavior").value);
-            const activeMins = parseInt(document.getElementById("rngActiveMinutes").value);
-
-            // Calculate mapped values
-            const tempCelsius = Math.round(25 + (burnerTemp / 10) * 280);
-            const gasPpm = Math.round((gasTemp / 10) * 900);
-
-            document.getElementById("valBurnerLevel").innerText = burnerLevel.toFixed(1);
-            document.getElementById("valBurnerTemp").innerText = `${tempCelsius}°C (Scale: ${burnerTemp.toFixed(1)})`;
-            document.getElementById("valGasTemp").innerText = `${gasPpm} PPM (Scale: ${gasTemp.toFixed(1)})`;
-            document.getElementById("valFlameBehavior").innerText = `Score: ${flameScore.toFixed(1)}`;
-            document.getElementById("valActiveMinutes").innerText = `${activeMins} mins`;
-        }
-
-        function setPreset(type) {
-            if (type === 'safe') {
-                document.getElementById("rngBurnerLevel").value = 3.5;
-                document.getElementById("rngBurnerTemp").value = 3.0;
-                document.getElementById("rngGasTemp").value = 1.8;
-                document.getElementById("rngFlameBehavior").value = 2.0;
-                document.getElementById("rngActiveMinutes").value = 11;
-                document.getElementById("chkFlameDetected").checked = true;
-                document.getElementById("chkValveOpen").checked = true;
-            } else if (type === 'normal') {
-                document.getElementById("rngBurnerLevel").value = 5.5;
-                document.getElementById("rngBurnerTemp").value = 5.5;
-                document.getElementById("rngGasTemp").value = 4.5;
-                document.getElementById("rngFlameBehavior").value = 3.5;
-                document.getElementById("rngActiveMinutes").value = 18;
-                document.getElementById("chkFlameDetected").checked = true;
-                document.getElementById("chkValveOpen").checked = true;
-            } else if (type === 'heat_spike') {
-                document.getElementById("rngBurnerLevel").value = 9.0;
-                document.getElementById("rngBurnerTemp").value = 9.5; // ~290°C
-                document.getElementById("rngGasTemp").value = 2.5;
-                document.getElementById("rngFlameBehavior").value = 7.5;
-                document.getElementById("rngActiveMinutes").value = 25;
-                document.getElementById("chkFlameDetected").checked = true;
-                document.getElementById("chkValveOpen").checked = true;
-            } else if (type === 'gas_leak') {
-                document.getElementById("rngBurnerLevel").value = 6.0;
-                document.getElementById("rngBurnerTemp").value = 4.0;
-                document.getElementById("rngGasTemp").value = 9.0; // 810 PPM
-                document.getElementById("rngFlameBehavior").value = 9.0;
-                document.getElementById("rngActiveMinutes").value = 14;
-                document.getElementById("chkFlameDetected").checked = false; // Flameout!
-                document.getElementById("chkValveOpen").checked = true;
-            } else if (type === 'unattended') {
-                document.getElementById("rngBurnerLevel").value = 5.0;
-                document.getElementById("rngBurnerTemp").value = 5.2;
-                document.getElementById("rngGasTemp").value = 1.0;
-                document.getElementById("rngFlameBehavior").value = 3.0;
-                document.getElementById("rngActiveMinutes").value = 120; // 2 hours threshold
-                document.getElementById("chkFlameDetected").checked = true;
-                document.getElementById("chkValveOpen").checked = true;
-            } else if (type === 'turn_off') {
-                document.getElementById("rngBurnerLevel").value = 1.0;
-                document.getElementById("rngBurnerTemp").value = 1.0;
-                document.getElementById("rngGasTemp").value = 1.0;
-                document.getElementById("rngFlameBehavior").value = 1.0;
-                document.getElementById("rngActiveMinutes").value = 0;
-                document.getElementById("chkFlameDetected").checked = false;
-                document.getElementById("chkValveOpen").checked = false;
-            }
-            updateValues();
-            pushLiveTelemetry();
-        }
-
-        async function pushLiveTelemetry() {
-            const stoveId = document.getElementById("inputStoveId").value.trim() || "STOVE-PH-8842";
-            const burnerLevel = parseFloat(document.getElementById("rngBurnerLevel").value);
-            const burnerTemp = parseFloat(document.getElementById("rngBurnerTemp").value);
-            const gasTemp = parseFloat(document.getElementById("rngGasTemp").value);
-            const flameScore = parseFloat(document.getElementById("rngFlameBehavior").value);
-            const activeMins = parseInt(document.getElementById("rngActiveMinutes").value);
-            const flameDetected = document.getElementById("chkFlameDetected").checked;
-            const lpgValveOpen = document.getElementById("chkValveOpen").checked;
-
-            const tempCelsius = Math.round(25 + (burnerTemp / 10) * 280);
-            const gasPpm = Math.round((gasTemp / 10) * 900);
-
-            let status = "NORMAL";
-            if (gasPpm > 400 || tempCelsius > 250 || (lpgValveOpen && !flameDetected)) {
-                status = "DANGEROUS";
-            } else if (activeMins < 30 && tempCelsius < 150) {
-                status = "SAFE";
-            }
-
-            const data = {
-                stoveId: stoveId,
-                status: status,
-                burnerLevel: burnerLevel,
-                temperatureCelsius: tempCelsius,
+            const payload = {
+                stoveId: currentStoveId,
+                status,
+                temperatureCelsius: tempC,
                 gasLevelPpm: gasPpm,
-                flameDetected: flameDetected,
+                activeMinutes: mins,
+                burnerLevel: burner,
                 flameBehaviorScore: flameScore,
-                activeMinutes: activeMins,
-                lpgValveOpen: lpgValveOpen,
+                flameDetected: flame,
+                lpgValveOpen: valve,
                 lastCheckInTimestamp: Date.now()
             };
 
-            // 1. Write to Realtime Database (Instant sync to app & ESP32)
-            try {
-                await rtdb.ref(`stoves/${stoveId}`).update(data);
-                await rtdb.ref(`devices/${stoveId}/telemetry`).update(data);
-                logConsole(`✅ Realtime Database synced: stoves/${stoveId}`);
-                showToast("Live telemetry pushed to Android App!");
-            } catch (err) {
-                logConsole(`⚠️ RTDB sync notice: ${err.message}`);
+            if (activeSession) {
+                activeSession.minutes = mins;
+                activeSession.maxTemp = Math.max(activeSession.maxTemp, tempC);
+                activeSession.maxGas = Math.max(activeSession.maxGas, gasPpm);
+                updateSessionUi();
             }
 
-            // 2. Write to Cloud Firestore
-            try {
-                await db.collection("stoves").doc(stoveId).set(data, { merge: true });
-                logConsole(`✅ Cloud Firestore synced: stoves/${stoveId}`);
-            } catch (err) {
-                logConsole(`⚠️ Firestore notice: ${err.message} (Check Firestore Security Rules)`);
-            }
+            await rtdb.ref(`stoves/${currentStoveId}`).update(payload);
+            await rtdb.ref(`devices/${currentStoveId}/telemetry`).update(payload);
 
-            // 3. Auto-write Usage Calendar Log on every push (tracks session history)
-            await _writeCalendarLog(stoveId, burnerLevel, burnerTemp, gasTemp, flameScore, activeMins, status);
+            logEvent(`Pushed RTDB: ${tempC}°C | ${gasPpm} PPM | ${mins}m | Flame:${flame} | Valve:${valve} -> ${status}`);
+            showToast("Live telemetry synced to Android App!");
 
-            // 4. Notification Logic:
-            // - ONLY notify when activity lasts 2 or more hours (>= 120 mins)
-            // - OR notify for any anomaly according to demo website (heat spike >= 250°C, gas leak >= 400 PPM, flameout with valve open, status DANGEROUS)
-            let alertMsg = null;
-            if (status === "DANGEROUS" || tempCelsius >= 250 || gasPpm >= 400 || (lpgValveOpen && !flameDetected)) {
-                if (tempCelsius >= 250) {
-                    alertMsg = `High heat spike detected (${tempCelsius}°C). Are you still using your stove?`;
-                } else if (gasPpm >= 400) {
-                    alertMsg = `Elevated gas level detected (${gasPpm} PPM). Are you still using your stove?`;
-                } else if (lpgValveOpen && !flameDetected) {
-                    alertMsg = "Flameout detected with gas open! Are you still using your stove?";
-                } else {
-                    alertMsg = "Danger alert: Unsafe stove telemetry detected. Are you still using your stove?";
-                }
-            } else if (activeMins >= 120) {
-                const hours = Math.floor(activeMins / 60);
-                alertMsg = `Your stove has been active for ${hours} hours (${activeMins} minutes). Are you still using your stove?`;
-            }
-
-            if (alertMsg) {
-                await _writeNotification(stoveId, alertMsg);
-            } else {
-                logConsole(`ℹ️ Stove normal (${activeMins} min). Notifications only trigger at 2+ hrs or on anomalies.`);
+            if (overrideMsg && document.getElementById("chkDirectNotif").checked) {
+                await writeDirectNotification(overrideMsg);
             }
         }
 
-        // Internal helper: write a usage_log entry
-        async function _writeCalendarLog(stoveId, burnerLevel, burnerTemp, gasTemp, flameScore, activeMins, status) {
+        async function writeDirectNotification(message) {
             const now = new Date();
-            const dateStr = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
-            const dateShortStr = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric' });
-            const timeStr = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-            const calendarStatus = status === 'DANGEROUS' ? 'Dangerous' : status === 'SAFE' ? 'Safe' : 'Normal';
-
-            const logEntry = {
-                id: `log_${Date.now()}`,
-                dateLabel: dateStr,
-                dateShort: dateShortStr,
-                section: "Today",
-                status: calendarStatus,
-                startTime: timeStr,
-                endTime: timeStr,
-                durationMinutes: activeMins,
-                summarySentence: `Your stove burner was used for ${activeMins} minutes at ${calendarStatus.toLowerCase()} levels`,
-                burnerLevel: burnerLevel,
-                burnerTemperature: burnerTemp,
-                gasTemperature: gasTemp,
-                flameBehavior: flameScore,
-                timestamp: Date.now()
-            };
-
-            try {
-                await rtdb.ref(`stoves/${stoveId}/usage_logs/${logEntry.id}`).set(logEntry);
-                logConsole(`📅 RTDB Calendar Log auto-added: ${logEntry.id}`);
-            } catch (err) {
-                logConsole(`⚠️ RTDB log notice: ${err.message}`);
-            }
-            try {
-                await db.collection("stoves").doc(stoveId).collection("usage_logs").doc(logEntry.id).set(logEntry);
-                logConsole(`📅 Firestore Calendar Log auto-added.`);
-            } catch (err) {
-                logConsole(`⚠️ Firestore log notice: ${err.message}`);
-            }
-        }
-
-        // Internal helper: write a notification entry (triggers Android system notification via Firestore listener)
-        async function _writeNotification(stoveId, message) {
-            const now = new Date();
-            const timeStr = now.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-            const dateStr = now.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
             const notif = {
                 id: `notif_${Date.now()}`,
                 dateLabel: "Today",
-                fullDate: dateStr,
-                timeLabel: timeStr,
-                message: message,
+                fullDate: now.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }),
+                timeLabel: now.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }),
+                message,
                 timestamp: Date.now()
             };
-
-            try {
-                await rtdb.ref(`stoves/${stoveId}/notifications/${notif.id}`).set(notif);
-                logConsole(`🔔 RTDB Notification written: ${notif.id}`);
-            } catch (err) {
-                logConsole(`⚠️ RTDB notif notice: ${err.message}`);
-            }
-            try {
-                await db.collection("stoves").doc(stoveId).collection("notifications").doc(notif.id).set(notif);
-                logConsole(`🔔 Firestore Notification written → Android will alert!`);
-                showToast("🔔 Notification sent to Android app!");
-            } catch (err) {
-                logConsole(`⚠️ Firestore notif notice: ${err.message}`);
-            }
+            await rtdb.ref(`stoves/${currentStoveId}/notifications/${notif.id}`).set(notif);
+            logEvent(`Direct notification written: ${message}`);
         }
 
-        async function addCalendarLog() {
-            const stoveId = document.getElementById("inputStoveId").value.trim() || "STOVE-PH-8842";
-            const burnerLevel = parseFloat(document.getElementById("rngBurnerLevel").value);
-            const burnerTemp = parseFloat(document.getElementById("rngBurnerTemp").value);
-            const gasTemp = parseFloat(document.getElementById("rngGasTemp").value);
-            const flameScore = parseFloat(document.getElementById("rngFlameBehavior").value);
-            const activeMins = parseInt(document.getElementById("rngActiveMinutes").value);
-
-            let status = "Normal";
-            if (burnerTemp >= 8.5 || gasTemp >= 7.0 || activeMins > 100) {
-                status = "Dangerous";
-            } else if (activeMins <= 15 && burnerTemp <= 4.0) {
-                status = "Safe";
+        // ------------------------------------------------------------
+        // One-Click Notification Scenarios
+        // ------------------------------------------------------------
+        async function runScenario(type) {
+            if (type === "offline") {
+                stopVirtualEsp();
+                return;
+            }
+            if (!virtualEspRunning) {
+                startVirtualEsp();
             }
 
-            await _writeCalendarLog(stoveId, burnerLevel, burnerTemp, gasTemp, flameScore, activeMins, status.toUpperCase());
-            showToast("📅 Calendar entry manually added!");
+            let directMsg = null;
+            if (type === "time_limit") {
+                document.getElementById("rngTemp").value = 165;
+                document.getElementById("rngGas").value = 85;
+                document.getElementById("rngMinutes").value = currentMaxAlertMinutes;
+                document.getElementById("chkFlame").checked = true;
+                document.getElementById("chkValve").checked = true;
+                directMsg = `Your stove has been active for ${currentMaxAlertMinutes} minutes (limit: ${formatDuration(currentMaxAlertMinutes)}). Are you still using your stove?`;
+            } else if (type === "high_heat") {
+                document.getElementById("rngTemp").value = 285;
+                document.getElementById("rngGas").value = 110;
+                document.getElementById("rngMinutes").value = 22;
+                document.getElementById("chkFlame").checked = true;
+                document.getElementById("chkValve").checked = true;
+                directMsg = "High heat spike detected (285°C). Are you still using your stove?";
+            } else if (type === "gas_leak") {
+                document.getElementById("rngTemp").value = 95;
+                document.getElementById("rngGas").value = 680;
+                document.getElementById("rngMinutes").value = 10;
+                document.getElementById("chkFlame").checked = true;
+                document.getElementById("chkValve").checked = true;
+                directMsg = "Elevated gas level detected (680 PPM). Are you still using your stove?";
+            } else if (type === "flameout") {
+                document.getElementById("rngTemp").value = 120;
+                document.getElementById("rngGas").value = 220;
+                document.getElementById("rngMinutes").value = 12;
+                document.getElementById("chkFlame").checked = false;
+                document.getElementById("chkValve").checked = true;
+                directMsg = "Flameout detected with gas open! Are you still using your stove?";
+            } else if (type === "stove_off") {
+                document.getElementById("rngTemp").value = 0;
+                document.getElementById("rngGas").value = 0;
+                document.getElementById("rngMinutes").value = 0;
+                document.getElementById("chkFlame").checked = false;
+                document.getElementById("chkValve").checked = false;
+            }
+
+            refreshSliderLabels();
+            await pushLiveTelemetry(directMsg);
         }
 
-        async function triggerImmediateSpikeAlert() {
-            const stoveId = document.getElementById("inputStoveId").value.trim() || "STOVE-PH-8842";
+        // ------------------------------------------------------------
+        // Realistic Cooking Session Recorder (Stove Usage Calendar)
+        // ------------------------------------------------------------
+        function formatClock(ms) {
+            return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+        }
 
-            // Set extreme spike values
-            document.getElementById("rngBurnerTemp").value = 9.8;
-            document.getElementById("rngGasTemp").value = 8.5;
-            document.getElementById("rngActiveMinutes").value = 14;
-            document.getElementById("chkFlameDetected").checked = true;
-            document.getElementById("chkValveOpen").checked = true;
-            updateValues();
+        function updateSessionUi() {
+            if (!activeSession) {
+                document.getElementById("sessionStateLabel").textContent = "NO ACTIVE SESSION";
+                document.getElementById("sessionTimeRange").textContent = "Click Start Cooking to begin tracking";
+                document.getElementById("sessionTimerDisplay").textContent = "0 min";
+                return;
+            }
+            const endMs = activeSession.startTimestamp + activeSession.minutes * 60000;
+            document.getElementById("sessionStateLabel").textContent = "COOKING SESSION ACTIVE";
+            document.getElementById("sessionTimeRange").textContent =
+                `Started ${formatClock(activeSession.startTimestamp)} → Now ${formatClock(endMs)}`;
+            document.getElementById("sessionTimerDisplay").textContent = formatDuration(activeSession.minutes);
+        }
 
-            const alertData = {
-                temperatureCelsius: 295,
-                gasLevelPpm: 680,
-                activeMinutes: 14,
-                status: "DANGEROUS",
-                lastCheckInTimestamp: Date.now()
+        async function startCookingSession() {
+            if (!virtualEspRunning) startVirtualEsp();
+            activeSession = {
+                startTimestamp: Date.now(),
+                minutes: 1,
+                maxTemp: 155,
+                maxGas: 70
             };
-
-            // Push stove data to RTDB + Firestore
-            try {
-                await rtdb.ref(`stoves/${stoveId}`).update(alertData);
-                logConsole(`🚨 RTDB spike data pushed to ${stoveId}!`);
-            } catch (err) {
-                logConsole(`⚠️ RTDB alert notice: ${err.message}`);
-            }
-            try {
-                await db.collection("stoves").doc(stoveId).set(alertData, { merge: true });
-                logConsole(`🚨 Firestore spike data pushed!`);
-            } catch (err) {
-                logConsole(`⚠️ Firestore alert notice: ${err.message}`);
-            }
-
-            // Write notification (triggers Android system notification via Firestore listener)
-            await _writeNotification(stoveId, "High heat spike detected (295°C). Are you still using your stove?");
-
-            // Also write a calendar log for this alert session
-            await _writeCalendarLog(stoveId, 9.0, 9.8, 8.5, 7.5, 14, "DANGEROUS");
-
-            showToast("🚨 Alert pushed! Check your Android status bar!");
-            logConsole(`🚨 Spike alert complete — stove data, notification & calendar log written.`);
+            document.getElementById("rngTemp").value = 155;
+            document.getElementById("rngGas").value = 70;
+            document.getElementById("rngMinutes").value = 1;
+            document.getElementById("chkFlame").checked = true;
+            document.getElementById("chkValve").checked = true;
+            refreshSliderLabels();
+            updateSessionUi();
+            await pushLiveTelemetry();
+            showToast("Cooking session started!");
         }
 
-        // Listen to live stove updates
-        function listenToLiveStove() {
-            const stoveId = document.getElementById("inputStoveId").value.trim() || "STOVE-PH-8842";
+        async function fastForwardSession(addMins) {
+            if (!activeSession) {
+                await startCookingSession();
+            }
+            activeSession.minutes += addMins;
+            document.getElementById("rngMinutes").value = Math.min(360, activeSession.minutes);
+            refreshSliderLabels();
+            updateSessionUi();
+            await pushLiveTelemetry();
+        }
 
-            // Listen from Realtime Database
-            rtdb.ref(`stoves/${stoveId}`).on('value', snapshot => {
-                const data = snapshot.val();
-                if (data) {
-                    logConsole(`📡 Incoming RTDB Telemetry: Temp=${data.temperatureCelsius}°C, Gas=${data.gasLevelPpm}PPM, Active=${data.activeMinutes}m, Status=${data.status}`);
-                }
+        async function endAndSaveSession() {
+            if (!activeSession) {
+                await saveCurrentAsCalendarLog();
+                return;
+            }
+            const endMs = activeSession.startTimestamp + activeSession.minutes * 60000;
+            const section = document.getElementById("selLogSection").value;
+            const duration = Math.max(1, activeSession.minutes);
+            const maxT = activeSession.maxTemp;
+            const maxG = activeSession.maxGas;
+            const status = (maxT >= 250 || maxG >= 400) ? "Dangerous" : duration <= 25 ? "Safe" : "Normal";
+
+            await writeCalendarLogEntry({
+                startMs: activeSession.startTimestamp,
+                endMs,
+                duration,
+                tempC: maxT,
+                gasPpm: maxG,
+                burnerLevel: parseFloat(document.getElementById("rngBurner").value),
+                flameScore: parseFloat(document.getElementById("rngFlameScore").value),
+                status,
+                section
             });
 
-            // Listen from Firestore
-            try {
-                db.collection("stoves").doc(stoveId).onSnapshot(doc => {
-                    if (doc.exists) {
-                        const data = doc.data();
-                        logConsole(`📡 Incoming Firestore Telemetry: Temp=${data.temperatureCelsius}°C, Gas=${data.gasLevelPpm}PPM, Active=${data.activeMinutes}m, Status=${data.status}`);
-                    }
-                });
-            } catch (_) { }
+            activeSession = null;
+            updateSessionUi();
+
+            // Return stove to Stove Off
+            document.getElementById("rngTemp").value = 0;
+            document.getElementById("rngGas").value = 0;
+            document.getElementById("rngMinutes").value = 0;
+            document.getElementById("chkFlame").checked = false;
+            document.getElementById("chkValve").checked = false;
+            refreshSliderLabels();
+            await pushLiveTelemetry();
+            showToast("Session saved to Stove Usage Calendar!");
         }
 
-        document.getElementById("inputStoveId").addEventListener("change", () => {
-            listenToLiveStove();
-        });
+        async function saveCurrentAsCalendarLog() {
+            const duration = Math.max(1, parseInt(document.getElementById("rngMinutes").value, 10) || 15);
+            const tempC = parseInt(document.getElementById("rngTemp").value, 10);
+            const gasPpm = parseInt(document.getElementById("rngGas").value, 10);
+            const endMs = Date.now();
+            const startMs = endMs - duration * 60000;
+            const section = document.getElementById("selLogSection").value;
+            const status = (tempC >= 250 || gasPpm >= 400) ? "Dangerous" : duration <= 25 ? "Safe" : "Normal";
 
-        // Initial setup
-        updateValues();
-        listenToLiveStove();
+            await writeCalendarLogEntry({
+                startMs,
+                endMs,
+                duration,
+                tempC,
+                gasPpm,
+                burnerLevel: parseFloat(document.getElementById("rngBurner").value),
+                flameScore: parseFloat(document.getElementById("rngFlameScore").value),
+                status,
+                section
+            });
+            showToast("Snapshot saved to Stove Usage Calendar!");
+        }
+
+        async function writeCalendarLogEntry({ startMs, endMs, duration, tempC, gasPpm, burnerLevel, flameScore, status, section }) {
+            const refDate = section === "Last Week" ? new Date(endMs - 4 * 86400000) : new Date(endMs);
+            const dateLabel = refDate.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+            const dateShort = refDate.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+            const startTime = formatClock(startMs);
+            const endTime = formatClock(endMs);
+
+            const tempScale = Math.min(10, Math.max(1, Number((tempC / 30).toFixed(1))));
+            const gasScale = Math.min(10, Math.max(1, Number((gasPpm / 80).toFixed(1))));
+
+            const entry = {
+                id: `log_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
+                stoveId: currentStoveId,
+                dateLabel,
+                dateShort,
+                section,
+                status,
+                startTime,
+                endTime,
+                durationMinutes: duration,
+                summarySentence: `Your stove burner was used for ${duration} minutes from ${startTime} to ${endTime} at ${status.toLowerCase()} levels.`,
+                burnerLevel,
+                burnerTemperature: tempScale,
+                gasTemperature: gasScale,
+                flameBehavior: flameScore,
+                timestamp: refDate.getTime()
+            };
+
+            await rtdb.ref(`stoves/${currentStoveId}/usage_logs/${entry.id}`).set(entry);
+            logEvent(`Saved Calendar Log (${section}): ${duration}m • ${status}`);
+        }
+
+        async function seedSampleCalendarLogs() {
+            const now = Date.now();
+            const samples = [
+                { offsetDays: 0, duration: 14, tempC: 135, gasPpm: 60, status: "Safe", section: "Today", burner: 4.5, flame: 3.0 },
+                { offsetDays: 0, duration: 28, tempC: 175, gasPpm: 95, status: "Normal", section: "Today", burner: 6.0, flame: 4.0 },
+                { offsetDays: 3, duration: 22, tempC: 150, gasPpm: 75, status: "Safe", section: "Last Week", burner: 5.0, flame: 3.5 },
+                { offsetDays: 5, duration: 42, tempC: 265, gasPpm: 180, status: "Dangerous", section: "Last Week", burner: 8.5, flame: 7.5 }
+            ];
+            for (const s of samples) {
+                const endMs = now - s.offsetDays * 86400000;
+                const startMs = endMs - s.duration * 60000;
+                await writeCalendarLogEntry({
+                    startMs,
+                    endMs,
+                    duration: s.duration,
+                    tempC: s.tempC,
+                    gasPpm: s.gasPpm,
+                    burnerLevel: s.burner,
+                    flameScore: s.flame,
+                    status: s.status,
+                    section: s.section
+                });
+            }
+            showToast("4 sample cooking sessions added to Calendar!");
+        }
+
+        async function deleteSingleLog(id) {
+            await rtdb.ref(`stoves/${currentStoveId}/usage_logs/${id}`).remove();
+            logEvent(`Deleted calendar log ${id}`);
+        }
+
+        async function deleteSingleNotif(id) {
+            await rtdb.ref(`stoves/${currentStoveId}/notifications/${id}`).remove();
+            logEvent(`Deleted notification ${id}`);
+        }
+
+        function switchInspectorTab(tab) {
+            activeTab = tab;
+            document.getElementById("tabLogs").classList.toggle("active", tab === "logs");
+            document.getElementById("tabNotifs").classList.toggle("active", tab === "notifs");
+            document.getElementById("tabConsole").classList.toggle("active", tab === "console");
+            document.getElementById("panelLogs").style.display = tab === "logs" ? "flex" : "none";
+            document.getElementById("panelNotifs").style.display = tab === "notifs" ? "flex" : "none";
+            document.getElementById("panelConsole").style.display = tab === "console" ? "block" : "none";
+        }
+
+        // Init
+        refreshSliderLabels();
+        bindStoveListeners();
     </script>
 </body>
 

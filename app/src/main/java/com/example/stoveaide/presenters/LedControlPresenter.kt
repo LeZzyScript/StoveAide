@@ -1,7 +1,10 @@
 package com.example.stoveaide.presenters
 
+import android.os.Handler
+import android.os.Looper
 import com.example.stoveaide.data.repository.ILedRepository
 import com.example.stoveaide.models.DeviceOnlineState
+import com.example.stoveaide.models.DeviceStatus
 import com.example.stoveaide.views.ILedControlView
 import com.google.firebase.firestore.ListenerRegistration
 
@@ -12,6 +15,9 @@ class LedControlPresenter(
     private var view: ILedControlView? = null
     private var statusListener: ListenerRegistration? = null
     private var commandListener: ListenerRegistration? = null
+    private var lastKnownStatus: DeviceStatus? = null
+    private val watchdogHandler = Handler(Looper.getMainLooper())
+    private var watchdogRunnable: Runnable? = null
 
     companion object {
         private const val ONLINE_THRESHOLD_S = 12L    // 12 seconds
@@ -42,24 +48,8 @@ class LedControlPresenter(
             deviceId = deviceId,
             onUpdate = { status ->
                 view?.showLoading(false)
-                
-                // Value Manipulation: Compute Online / Offline / Unavailable State
-                // ESP32 sends Unix epoch SECONDS (from NTP), so we compare in seconds
-                val nowSeconds = System.currentTimeMillis() / 1000L
-                val diffS = if (status.lastHeartbeat > 0) nowSeconds - status.lastHeartbeat else Long.MAX_VALUE
-                val diffSeconds = if (diffS == Long.MAX_VALUE) -1L else diffS
-
-                val onlineState = when {
-                    status.deviceStatus == "OFFLINE" || diffS > UNAVAILABLE_THRESHOLD_S -> DeviceOnlineState.OFFLINE
-                    diffS > ONLINE_THRESHOLD_S -> DeviceOnlineState.UNAVAILABLE
-                    else -> DeviceOnlineState.ONLINE
-                }
-
-                view?.updateDeviceOnlineStatus(onlineState, diffSeconds)
-                view?.updateActualLedStatus(status.actualState, status.gpioPin)
-                
-                // Allow control only if device is known to be online/accessible
-                view?.setControlsEnabled(onlineState != DeviceOnlineState.OFFLINE)
+                lastKnownStatus = status
+                evaluateAndRenderStatus(status)
             },
             onError = { err ->
                 view?.showLoading(false)
@@ -67,6 +57,17 @@ class LedControlPresenter(
                 view?.updateDeviceOnlineStatus(DeviceOnlineState.OFFLINE, -1)
             }
         )
+
+        // Start 3-second real-time watchdog so unplugging ESP32 transitions ONLINE -> UNAVAILABLE -> OFFLINE live
+        watchdogRunnable?.let { watchdogHandler.removeCallbacks(it) }
+        val ticker = object : Runnable {
+            override fun run() {
+                lastKnownStatus?.let { evaluateAndRenderStatus(it) }
+                watchdogHandler.postDelayed(this, 3000L)
+            }
+        }
+        watchdogRunnable = ticker
+        watchdogHandler.postDelayed(ticker, 3000L)
 
         // 2. Listen to Requested Commands
         commandListener = repository.listenToCommand(
@@ -80,7 +81,26 @@ class LedControlPresenter(
         )
     }
 
+    private fun evaluateAndRenderStatus(status: DeviceStatus) {
+        val nowSeconds = System.currentTimeMillis() / 1000L
+        val diffS = if (status.lastHeartbeat > 0) nowSeconds - status.lastHeartbeat else Long.MAX_VALUE
+        val diffSeconds = if (diffS == Long.MAX_VALUE) -1L else diffS
+
+        val onlineState = when {
+            status.deviceStatus == "OFFLINE" || diffS > UNAVAILABLE_THRESHOLD_S -> DeviceOnlineState.OFFLINE
+            diffS > ONLINE_THRESHOLD_S -> DeviceOnlineState.UNAVAILABLE
+            else -> DeviceOnlineState.ONLINE
+        }
+
+        view?.updateDeviceOnlineStatus(onlineState, diffSeconds)
+        view?.updateActualLedStatus(status.actualState, status.gpioPin)
+        view?.setControlsEnabled(onlineState != DeviceOnlineState.OFFLINE)
+    }
+
     override fun stopMonitoring() {
+        watchdogRunnable?.let { watchdogHandler.removeCallbacks(it) }
+        watchdogRunnable = null
+        lastKnownStatus = null
         statusListener?.remove()
         statusListener = null
         commandListener?.remove()

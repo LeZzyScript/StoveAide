@@ -1,8 +1,10 @@
 package com.example.stoveaide.data
 
 import android.content.Context
+import com.example.stoveaide.models.DeviceWifiState
 import com.example.stoveaide.models.DiscoveredEsp32
 import com.example.stoveaide.models.StoveProfile
+import com.example.stoveaide.models.WifiNetworkEntry
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -188,6 +190,7 @@ object StoveProfileManager {
 
                     val devStatus = statusNode.child("deviceStatus").getValue(String::class.java) ?: "OFFLINE"
                     val ipAddress = statusNode.child("ipAddress").getValue(String::class.java) ?: ""
+                    val wifiSsid = statusNode.child("wifiSsid").getValue(String::class.java) ?: ""
                     val lastHeartbeat = (statusNode.child("lastHeartbeat").value as? Number)?.toLong() ?: 0L
                     val isFresh = lastHeartbeat > 0L && (nowSeconds - lastHeartbeat) in 0..ONLINE_WINDOW_SECONDS
                     val isOnline = devStatus.equals("ONLINE", ignoreCase = true) && isFresh
@@ -197,6 +200,7 @@ object StoveProfileManager {
                             deviceId = deviceId,
                             product = product.ifBlank { "StoveAide" },
                             ipAddress = ipAddress,
+                            wifiSsid = wifiSsid,
                             deviceStatus = if (isOnline) "ONLINE" else devStatus,
                             lastHeartbeat = lastHeartbeat,
                             isOnline = isOnline
@@ -211,6 +215,114 @@ object StoveProfileManager {
             .addOnFailureListener { e ->
                 onError(e.localizedMessage ?: "Failed to scan active ESP32 devices.")
             }
+    }
+
+    private fun sanitizeWifiKey(ssid: String): String =
+        ssid.trim().lowercase()
+            .replace(".", "_")
+            .replace("#", "_")
+            .replace("$", "_")
+            .replace("[", "_")
+            .replace("]", "_")
+            .replace("/", "_")
+            .replace(" ", "_")
+
+    fun fetchDeviceWifiState(
+        deviceId: String,
+        onResult: (DeviceWifiState) -> Unit,
+        onError: (String) -> Unit = {}
+    ) {
+        val rtdb = FirestoreManager.realtimeDatabase
+        if (rtdb == null) {
+            onError("Realtime Database unavailable.")
+            return
+        }
+
+        rtdb.getReference("devices/$deviceId").get()
+            .addOnSuccessListener { snapshot ->
+                val nowSeconds = System.currentTimeMillis() / 1000L
+                val statusNode = snapshot.child("status")
+                val connectedSsid = statusNode.child("wifiSsid").getValue(String::class.java) ?: ""
+                val ipAddress = statusNode.child("ipAddress").getValue(String::class.java) ?: ""
+                val devStatus = statusNode.child("deviceStatus").getValue(String::class.java) ?: "OFFLINE"
+                val lastHeartbeat = (statusNode.child("lastHeartbeat").value as? Number)?.toLong() ?: 0L
+                val isOnline = devStatus.equals("ONLINE", ignoreCase = true) &&
+                    lastHeartbeat > 0L && (nowSeconds - lastHeartbeat) in 0..ONLINE_WINDOW_SECONDS
+
+                val networks = mutableListOf<WifiNetworkEntry>()
+                for (child in snapshot.child("wifi_config/networks").children) {
+                    val ssid = child.child("ssid").getValue(String::class.java) ?: continue
+                    val password = child.child("password").getValue(String::class.java) ?: ""
+                    val addedAt = (child.child("addedAt").value as? Number)?.toLong() ?: 0L
+                    if (ssid.isNotBlank()) {
+                        networks.add(
+                            WifiNetworkEntry(
+                                id = child.key ?: sanitizeWifiKey(ssid),
+                                ssid = ssid,
+                                password = password,
+                                addedAt = addedAt
+                            )
+                        )
+                    }
+                }
+                networks.sortByDescending { it.addedAt }
+
+                onResult(
+                    DeviceWifiState(
+                        connectedSsid = connectedSsid,
+                        ipAddress = ipAddress,
+                        isOnline = isOnline,
+                        savedNetworks = networks
+                    )
+                )
+            }
+            .addOnFailureListener { e ->
+                onError(e.localizedMessage ?: "Failed to load ESP32 Wi-Fi state.")
+            }
+    }
+
+    fun addDeviceWifiNetwork(
+        deviceId: String,
+        ssid: String,
+        password: String,
+        onComplete: (Boolean, String?) -> Unit = { _, _ -> }
+    ) {
+        val cleanSsid = ssid.trim()
+        if (cleanSsid.isEmpty()) {
+            onComplete(false, "Wi-Fi / Hotspot SSID cannot be empty.")
+            return
+        }
+        val rtdb = FirestoreManager.realtimeDatabase
+        if (rtdb == null) {
+            onComplete(false, "Realtime Database unavailable.")
+            return
+        }
+        val key = sanitizeWifiKey(cleanSsid)
+        val payload = mapOf(
+            "ssid" to cleanSsid,
+            "password" to password,
+            "addedAt" to System.currentTimeMillis()
+        )
+        rtdb.getReference("devices/$deviceId/wifi_config/networks/$key")
+            .setValue(payload)
+            .addOnSuccessListener { onComplete(true, null) }
+            .addOnFailureListener { e -> onComplete(false, e.localizedMessage) }
+    }
+
+    fun removeDeviceWifiNetwork(
+        deviceId: String,
+        networkId: String,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        val rtdb = FirestoreManager.realtimeDatabase
+        if (rtdb == null) {
+            onComplete(false)
+            return
+        }
+        rtdb.getReference("devices/$deviceId/wifi_config/networks/$networkId")
+            .removeValue()
+            .addOnSuccessListener { onComplete(true) }
+            .addOnFailureListener { onComplete(false) }
     }
 
     private fun saveProfilesLocal(context: Context, profiles: List<StoveProfile>) {

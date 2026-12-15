@@ -278,6 +278,21 @@
                     android:textStyle="bold" />
 
                 <TextView
+                    android:id="@+id/chipFilterOffline"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginEnd="8dp"
+                    android:background="@drawable/bg_pill_white"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="14dp"
+                    android:paddingVertical="6dp"
+                    android:text="Device Offline"
+                    android:textColor="@color/text_secondary"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+
+                <TextView
                     android:id="@+id/chipFilterGeneral"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"

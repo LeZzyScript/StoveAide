@@ -1,4 +1,7 @@
 #include <WiFi.h>
+#include <WiFiMulti.h>
+#include <WiFiManager.h>       // Install "WiFiManager" by tzapu in Library Manager
+#include <Preferences.h>       // Built-in ESP32 NVS flash storage
 #include <Wire.h>
 #include <Adafruit_MLX90614.h>
 #include <FirebaseESP32.h>
@@ -6,11 +9,19 @@
 #include <time.h>
 
 // ============================================================================
-// Wi-Fi & Firebase Configuration (Demo)
+// Default Seed Wi-Fi & Captive Portal Configuration
 // ============================================================================
-#define WIFI_SSID        "Mego Wifi"
-#define WIFI_PASSWORD    "kyth119904"
+// Seeded once into NVS flash so it works out-of-the-box; additional Wi-Fi /
+// hotspot credentials added from the StoveAide app or Captive Portal are saved
+// alongside this in flash for automatic multi-network failover.
+#define SEED_WIFI_SSID      "Mego Wifi"
+#define SEED_WIFI_PASSWORD  "kyth119904"
+#define SETUP_AP_NAME       "StoveAide-Setup"
+#define MAX_SAVED_NETWORKS  5
 
+// ============================================================================
+// Firebase Configuration (Demo)
+// ============================================================================
 #define FIREBASE_HOST    "stoveaide-default-rtdb.asia-southeast1.firebasedatabase.app"
 #define FIREBASE_AUTH    "DclUeNzyDz230Y1H651f1TNQfydO81gdYFDoaFjc"
 
@@ -28,29 +39,34 @@
 // ============================================================================
 // Sensor & Demo Tuning
 // ============================================================================
-// Set to true to send a demo fallback temperature when MLX90614 is not detected.
-// Set to false to skip writing temperatureCelsius when MLX90614 is absent
-// (useful if driving temperature from web_demo instead).
 #define USE_SIMULATED_TEMP_FALLBACK true
 #define SIMULATED_TEMP_STANDBY      28.0f
 #define SIMULATED_TEMP_FLAME_ON     165.0f
-
-// MQ-2 raw ADC (0-4095) to approximate PPM scaling for demo thresholds
-// App thresholds: <=150 Safe, 151-399 Normal, >=400 Leak Detected
 #define MQ2_MAX_PPM                 1000
 
 // ============================================================================
 // Timers
 // ============================================================================
-const unsigned long POLL_INTERVAL_MS      = 500;   // Poll LED command every 0.5s
-const unsigned long TELEMETRY_INTERVAL_MS = 2000;  // Push sensor data every 2s
-const unsigned long HEARTBEAT_INTERVAL_MS = 5000;  // Push device heartbeat every 5s
+const unsigned long POLL_INTERVAL_MS      = 500;    // Poll LED command every 0.5s
+const unsigned long TELEMETRY_INTERVAL_MS = 2000;   // Push sensor data every 2s
+const unsigned long HEARTBEAT_INTERVAL_MS = 5000;   // Push device heartbeat every 5s
+const unsigned long WIFI_SYNC_INTERVAL_MS = 10000;  // Sync saved Wi-Fi list from RTDB every 10s
 
 // ============================================================================
 // Globals
 // ============================================================================
 Adafruit_MLX90614 mlx = Adafruit_MLX90614();
 bool mlxAvailable = false;
+
+WiFiMulti wifiMulti;
+Preferences wifiPrefs;
+
+struct WifiCred {
+  String ssid;
+  String pass;
+};
+WifiCred savedNetworks[MAX_SAVED_NETWORKS];
+int savedNetworkCount = 0;
 
 FirebaseData fbdo;
 FirebaseAuth auth;
@@ -62,33 +78,124 @@ bool ntpSynced = false;
 unsigned long lastPollTime      = 0;
 unsigned long lastTelemetryTime = 0;
 unsigned long lastHeartbeatTime = 0;
+unsigned long lastWifiSyncTime  = 0;
+unsigned long wifiLostSince     = 0;
 
 // ============================================================================
-// Helpers
+// NVS Flash Multi-WiFi Storage Helpers
 // ============================================================================
-void connectWiFi() {
-  if (WiFi.status() == WL_CONNECTED) return;
+void rebuildWifiMulti() {
+  for (int i = 0; i < savedNetworkCount; i++) {
+    if (savedNetworks[i].ssid.length() > 0) {
+      wifiMulti.addAP(savedNetworks[i].ssid.c_str(), savedNetworks[i].pass.c_str());
+    }
+  }
+}
 
-  Serial.print("[Wi-Fi] Connecting to: ");
-  Serial.println(WIFI_SSID);
+void persistNetworksToFlash() {
+  wifiPrefs.begin("stove_wifi", false);
+  wifiPrefs.putInt("count", savedNetworkCount);
+  for (int i = 0; i < savedNetworkCount; i++) {
+    wifiPrefs.putString(("s" + String(i)).c_str(), savedNetworks[i].ssid);
+    wifiPrefs.putString(("p" + String(i)).c_str(), savedNetworks[i].pass);
+  }
+  wifiPrefs.end();
+}
 
-  WiFi.mode(WIFI_STA);
-  WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+bool addOrUpdateNetwork(const String &ssid, const String &pass, bool persist = true) {
+  if (ssid.length() == 0) return false;
 
-  int attempts = 0;
-  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
-    delay(500);
-    Serial.print(".");
-    attempts++;
+  // Update existing entry if SSID already saved
+  for (int i = 0; i < savedNetworkCount; i++) {
+    if (savedNetworks[i].ssid == ssid) {
+      if (savedNetworks[i].pass == pass) return false; // No change
+      savedNetworks[i].pass = pass;
+      wifiMulti.addAP(ssid.c_str(), pass.c_str());
+      if (persist) persistNetworksToFlash();
+      Serial.println("[Wi-Fi Store] Updated password for: " + ssid);
+      return true;
+    }
   }
 
-  if (WiFi.status() == WL_CONNECTED) {
-    Serial.println();
-    Serial.println("✔ Wi-Fi Connected: " + String(WiFi.SSID()));
-    Serial.println("  IP: " + WiFi.localIP().toString());
-    Serial.println("  Signal: " + String(WiFi.RSSI()) + " dBm");
+  // Append new entry (or overwrite oldest non-seed slot if full)
+  int slot = savedNetworkCount;
+  if (savedNetworkCount < MAX_SAVED_NETWORKS) {
+    savedNetworkCount++;
   } else {
-    Serial.println("\n✘ Wi-Fi connection failed. Will retry in loop.");
+    slot = MAX_SAVED_NETWORKS - 1;
+  }
+  savedNetworks[slot].ssid = ssid;
+  savedNetworks[slot].pass = pass;
+  wifiMulti.addAP(ssid.c_str(), pass.c_str());
+  if (persist) persistNetworksToFlash();
+  Serial.println("[Wi-Fi Store] Added interchangeable network: " + ssid);
+  return true;
+}
+
+void loadNetworksFromFlash() {
+  wifiPrefs.begin("stove_wifi", true);
+  int count = wifiPrefs.getInt("count", 0);
+  if (count > MAX_SAVED_NETWORKS) count = MAX_SAVED_NETWORKS;
+  savedNetworkCount = 0;
+  for (int i = 0; i < count; i++) {
+    String s = wifiPrefs.getString(("s" + String(i)).c_str(), "");
+    String p = wifiPrefs.getString(("p" + String(i)).c_str(), "");
+    if (s.length() > 0) {
+      savedNetworks[savedNetworkCount].ssid = s;
+      savedNetworks[savedNetworkCount].pass = p;
+      savedNetworkCount++;
+    }
+  }
+  wifiPrefs.end();
+
+  // Always ensure seed network is available as a fallback
+  addOrUpdateNetwork(SEED_WIFI_SSID, SEED_WIFI_PASSWORD, savedNetworkCount == 0);
+  rebuildWifiMulti();
+
+  Serial.println("[Wi-Fi Store] Loaded " + String(savedNetworkCount) + " saved network(s).");
+}
+
+// ============================================================================
+// Multi-Network Failover + WiFiManager Captive Portal Fallback
+// ============================================================================
+bool connectViaSavedNetworks(unsigned long timeoutMs = 15000) {
+  if (WiFi.status() == WL_CONNECTED) return true;
+
+  WiFi.mode(WIFI_STA);
+  WiFi.setAutoReconnect(true);
+
+  Serial.print("[Wi-Fi] Scanning & trying saved networks");
+  unsigned long start = millis();
+  while (millis() - start < timeoutMs) {
+    if (wifiMulti.run() == WL_CONNECTED) {
+      Serial.println();
+      Serial.println("✔ Wi-Fi Connected: " + String(WiFi.SSID()));
+      Serial.println("  IP: " + WiFi.localIP().toString());
+      Serial.println("  Signal: " + String(WiFi.RSSI()) + " dBm");
+      return true;
+    }
+    Serial.print(".");
+    delay(500);
+  }
+  Serial.println("\n✘ None of the saved Wi-Fi/hotspots responded.");
+  return false;
+}
+
+void launchCaptivePortal() {
+  Serial.println("[WiFiManager] Launching Captive Portal AP: " + String(SETUP_AP_NAME));
+  Serial.println("  Connect your phone to '" + String(SETUP_AP_NAME) + "' and open http://192.168.4.1");
+
+  WiFiManager wm;
+  wm.setConfigPortalTimeout(180); // Auto-exit after 3 mins to retry saved networks
+  wm.setConnectTimeout(15);
+
+  if (wm.startConfigPortal(SETUP_AP_NAME)) {
+    String newSsid = WiFi.SSID();
+    String newPass = WiFi.psk();
+    Serial.println("✔ Portal connected to: " + newSsid);
+    addOrUpdateNetwork(newSsid, newPass, true);
+  } else {
+    Serial.println("[WiFiManager] Portal timed out — will retry saved networks.");
   }
 }
 
@@ -113,6 +220,41 @@ void syncNtpTime() {
   }
 }
 
+// ============================================================================
+// Sync Interchangeable Wi-Fi List From Firebase RTDB (Added via StoveAide App)
+// ============================================================================
+void syncWifiConfigFromFirebase() {
+  if (!Firebase.ready()) return;
+
+  String wifiPath = String(DEVICE_PATH) + "/wifi_config/networks";
+  if (Firebase.getJSON(fbdo, wifiPath)) {
+    FirebaseJson &json = fbdo.jsonObject();
+    size_t len = json.iteratorBegin();
+    String key, value;
+    int type = 0;
+
+    for (size_t i = 0; i < len; i++) {
+      json.iteratorGet(i, type, key, value);
+      if (type == FirebaseJson::JSON_OBJECT) {
+        FirebaseJson entry;
+        entry.setJsonData(value);
+        FirebaseJsonData ssidData, passData;
+        if (entry.get(ssidData, "ssid") && ssidData.stringValue.length() > 0) {
+          String p = "";
+          if (entry.get(passData, "password")) {
+            p = passData.stringValue;
+          }
+          addOrUpdateNetwork(ssidData.stringValue, p, true);
+        }
+      }
+    }
+    json.iteratorEnd();
+  }
+}
+
+// ============================================================================
+// Sensor Helpers
+// ============================================================================
 int readGasPpm(int &rawOut) {
   rawOut = analogRead(MQ2_AO_PIN);
   int ppm = map(rawOut, 0, 4095, 0, MQ2_MAX_PPM);
@@ -147,12 +289,13 @@ void sendDeviceStatus(bool actualState) {
   statusJson.set("deviceStatus", "ONLINE");
   statusJson.set("gpioPin", LED_PIN);
   statusJson.set("ipAddress", WiFi.localIP().toString());
+  statusJson.set("wifiSsid", WiFi.SSID());
   statusJson.set("lastHeartbeat", (int)epochSeconds);
 
   String statusPath = String(DEVICE_PATH) + "/status";
   if (Firebase.updateNode(fbdo, statusPath, statusJson)) {
     Serial.println("[Heartbeat] LED: " + String(actualState ? "ON" : "OFF") +
-                   " | Epoch: " + String(epochSeconds) +
+                   " | Wi-Fi: " + WiFi.SSID() +
                    " | IP: " + WiFi.localIP().toString());
   } else {
     Serial.println("[Heartbeat] Error: " + fbdo.errorReason());
@@ -176,8 +319,6 @@ void sendSensorTelemetry() {
     stoveStatus = "NORMAL";
   }
 
-  // Use updateNode (PATCH) so activeMinutes, maxAlertMinutes, and lpgValveOpen
-  // set by the Android app or web_demo are preserved.
   FirebaseJson telemetryJson;
   telemetryJson.set("stoveId", STOVE_ID);
   telemetryJson.set("flameDetected", flameDetected);
@@ -243,7 +384,7 @@ void setup() {
 
   Serial.println();
   Serial.println("==========================================");
-  Serial.println("  StoveAide - ESP32 Sensor & LED System   ");
+  Serial.println("  StoveAide - ESP32 Multi-WiFi System     ");
   Serial.println("==========================================");
 
   // --- 1. LED Self-Test ---
@@ -262,9 +403,7 @@ void setup() {
     double testTemp = mlx.readObjectTempC();
     if (!isnan(testTemp) && testTemp > -40.0 && testTemp < 380.0) {
       mlxAvailable = true;
-      Serial.println("✔ Connected");
-      Serial.println("  Ambient Temp: " + String(mlx.readAmbientTempC()) + " °C");
-      Serial.println("  Object Temp:  " + String(testTemp) + " °C");
+      Serial.println("✔ Connected (" + String(testTemp) + " °C)");
     } else {
       mlxAvailable = false;
       Serial.println("✘ Invalid reading — using demo fallback");
@@ -274,26 +413,21 @@ void setup() {
     Serial.println("✘ NOT FOUND — using demo fallback");
   }
 
-  // --- 3. MQ-2 Gas Sensor ---
-  Serial.print("Checking MQ-2 (Gas Sensor)... ");
+  // --- 3. MQ-2 & HW-072 ---
   int rawGas = 0;
   int gasPpm = readGasPpm(rawGas);
-  if (rawGas > 0) {
-    Serial.println("✔ Reading signal (raw " + String(rawGas) + "/4095 -> " + String(gasPpm) + " PPM)");
-  } else {
-    Serial.println("✘ No signal — Check VIN and D34 wiring");
+  Serial.println("MQ-2 Gas: raw " + String(rawGas) + "/4095 -> " + String(gasPpm) + " PPM");
+  Serial.println("HW-072 Flame: " + String(digitalRead(FLAME_DO_PIN) == LOW ? "YES" : "NO"));
+
+  // --- 4. Load Saved Wi-Fi Networks & Connect (or open Captive Portal) ---
+  loadNetworksFromFlash();
+  if (!connectViaSavedNetworks(15000)) {
+    launchCaptivePortal();
   }
 
-  // --- 4. HW-072 Flame Sensor ---
-  Serial.print("Checking HW-072 (Flame Sensor)... ");
-  bool flameNow = (digitalRead(FLAME_DO_PIN) == LOW);
-  Serial.println("✔ Flame detected: " + String(flameNow ? "YES" : "NO"));
-
-  // --- 5. Wi-Fi & NTP ---
-  connectWiFi();
   syncNtpTime();
 
-  // --- 6. Firebase Realtime Database ---
+  // --- 5. Firebase Realtime Database ---
   config.host = FIREBASE_HOST;
   config.signer.tokens.legacy_token = FIREBASE_AUTH;
   config.timeout.serverResponse = 10 * 1000;
@@ -312,14 +446,14 @@ void setup() {
   if (WiFi.status() == WL_CONNECTED) {
     sendDeviceStatus(false);
 
-    // Ensure command path exists with default OFF
     FirebaseJson cmdInit;
     cmdInit.set("targetState", false);
     cmdInit.set("lastCommandTimestamp", 0);
     cmdInit.set("requestedBy", "esp32_init");
     Firebase.updateNode(fbdo, String(DEVICE_PATH) + "/command", cmdInit);
 
-    // Push initial sensor reading right away
+    // Sync any extra Wi-Fi/hotspot networks previously saved in the app
+    syncWifiConfigFromFirebase();
     sendSensorTelemetry();
   }
 
@@ -331,13 +465,33 @@ void setup() {
 // Main Loop
 // ============================================================================
 void loop() {
+  // Seamless multi-network failover if current Wi-Fi/hotspot drops
   if (WiFi.status() != WL_CONNECTED) {
-    connectWiFi();
-    if (WiFi.status() == WL_CONNECTED && !ntpSynced) {
-      syncNtpTime();
+    if (wifiLostSince == 0) {
+      wifiLostSince = millis();
+      Serial.println("[Wi-Fi] Connection lost — attempting failover to saved networks...");
+    }
+
+    if (wifiMulti.run() == WL_CONNECTED) {
+      Serial.println("✔ Failover connected to: " + String(WiFi.SSID()) +
+                     " | IP: " + WiFi.localIP().toString());
+      wifiLostSince = 0;
+      if (!ntpSynced) syncNtpTime();
+      sendDeviceStatus(currentActualState);
+    } else if (millis() - wifiLostSince > 20000) {
+      // After 20s with no saved network available, open Captive Portal
+      launchCaptivePortal();
+      wifiLostSince = 0;
+      if (WiFi.status() == WL_CONNECTED && !ntpSynced) {
+        syncNtpTime();
+      }
+    } else {
+      delay(500);
     }
     return;
   }
+
+  wifiLostSince = 0;
 
   if (!Firebase.ready()) {
     Serial.println("[Firebase] Waiting for connection...");
@@ -347,22 +501,24 @@ void loop() {
 
   unsigned long now = millis();
 
-  // 1. Poll LED command from Android app (every 500ms)
   if (now - lastPollTime >= POLL_INTERVAL_MS) {
     lastPollTime = now;
     pollLedCommand();
   }
 
-  // 2. Push MQ-2 gas, HW-072 flame, and temp telemetry (every 2s)
   if (now - lastTelemetryTime >= TELEMETRY_INTERVAL_MS) {
     lastTelemetryTime = now;
     sendSensorTelemetry();
   }
 
-  // 3. Send device online heartbeat (every 5s)
   if (now - lastHeartbeatTime >= HEARTBEAT_INTERVAL_MS) {
     lastHeartbeatTime = now;
     currentActualState = (digitalRead(LED_PIN) == HIGH);
     sendDeviceStatus(currentActualState);
+  }
+
+  if (now - lastWifiSyncTime >= WIFI_SYNC_INTERVAL_MS) {
+    lastWifiSyncTime = now;
+    syncWifiConfigFromFirebase();
   }
 }

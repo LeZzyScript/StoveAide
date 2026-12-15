@@ -1,7 +1,11 @@
 package com.example.stoveaide.fragments
 
 import android.app.AlertDialog
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.inputmethod.EditorInfo
 import android.view.LayoutInflater
 import android.view.View
@@ -16,9 +20,15 @@ import com.example.stoveaide.data.FirestoreManager
 import com.example.stoveaide.data.StoveProfileManager
 import com.example.stoveaide.data.UsageLogger
 import com.example.stoveaide.databinding.DialogAddStoveBinding
+import com.example.stoveaide.databinding.DialogLiveActivityDetailBinding
+import com.example.stoveaide.databinding.DialogManageWifiBinding
 import com.example.stoveaide.databinding.FragmentDashboardBinding
 import com.example.stoveaide.models.DiscoveredEsp32
+import com.example.stoveaide.models.StoveData
 import com.example.stoveaide.models.StoveProfile
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.ValueEventListener
 import com.google.firebase.firestore.ListenerRegistration
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -30,10 +40,26 @@ class DashboardFragment : Fragment() {
     private val binding get() = _binding!!
     private var stoveDataListener: ListenerRegistration? = null
     private var realtimeMinutesListener: ListenerRegistration? = null
+    private var heartbeatListener: ListenerRegistration? = null
+
+    private val offlineWatchdogHandler = Handler(Looper.getMainLooper())
+    private var offlineWatchdogRunnable: Runnable? = null
+    private var lastEsp32HeartbeatEpoch: Long = 0L
+    private var lastStoveData: StoveData? = null
+    private var isDeviceCurrentlyOnline: Boolean = true
+
+    private data class LiveSample(
+        val timeShort: String,
+        val timeFull: String,
+        val tempC: Float,
+        val gasPpm: Int,
+        val flameDetected: Boolean
+    )
 
     private val recentTempSamples = ArrayDeque<Float>()
     private val recentGasSamples = ArrayDeque<Float>()
     private val recentTimeLabels = ArrayDeque<String>()
+    private val detailedSamples = ArrayDeque<LiveSample>()
     private var showGasTrend = false
     private var activeStoveProfile: StoveProfile = StoveProfile()
 
@@ -72,6 +98,10 @@ class DashboardFragment : Fragment() {
 
         binding.btnAlertPreference.setOnClickListener {
             showEditAlertPreferenceDialog()
+        }
+
+        binding.btnWifiPreference.setOnClickListener {
+            showManageWifiDialog()
         }
 
         // Button Listeners
@@ -132,6 +162,149 @@ class DashboardFragment : Fragment() {
             showGasTrend = !showGasTrend
             refreshTrendChart()
         }
+
+        binding.cardLiveTrend.setOnClickListener {
+            showLiveActivityDetailDialog()
+        }
+    }
+
+    private fun showLiveActivityDetailDialog() {
+        val ctx = context ?: return
+        val detailBinding = DialogLiveActivityDetailBinding.inflate(layoutInflater)
+        detailBinding.tvDetailActivitySub.text =
+            "${activeStoveProfile.name} • ${activeStoveProfile.deviceId}"
+
+        val dialog = AlertDialog.Builder(ctx)
+            .setView(detailBinding.root)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        var detailGasMode = showGasTrend
+
+        fun renderDetail() {
+            val samples = detailedSamples.toList()
+            val values = if (detailGasMode) {
+                samples.map { it.gasPpm.toFloat() }
+            } else {
+                samples.map { it.tempC }
+            }
+            val labels = if (samples.isEmpty()) {
+                listOf("--", "Now")
+            } else if (samples.size <= 4) {
+                samples.map { it.timeShort }
+            } else {
+                listOf(
+                    samples.first().timeShort,
+                    samples[samples.size / 3].timeShort,
+                    samples[(samples.size * 2) / 3].timeShort,
+                    samples.last().timeShort
+                )
+            }
+
+            val unit = if (detailGasMode) " PPM" else "°C"
+            val currentVal = values.lastOrNull() ?: 0f
+            val peakVal = values.maxOrNull() ?: 0f
+            val avgVal = if (values.isNotEmpty()) values.average().toFloat() else 0f
+
+            detailBinding.tvStatCurrent.text = "${currentVal.toInt()}$unit"
+            detailBinding.tvStatPeak.text = "${peakVal.toInt()}$unit"
+            detailBinding.tvStatAverage.text = "${avgVal.toInt()}$unit"
+
+            if (detailGasMode) {
+                detailBinding.btnDetailToggleMode.text = "Gas PPM"
+                detailBinding.btnDetailToggleMode.setTextColor(ContextCompat.getColor(ctx, R.color.brand_teal))
+                detailBinding.detailAreaChart.lineColor = ContextCompat.getColor(ctx, R.color.brand_teal)
+                detailBinding.detailAreaChart.setChartData(
+                    if (values.size >= 2) values else listOf(0f, currentVal),
+                    labels,
+                    suggestedMaxY = 450f
+                )
+            } else {
+                detailBinding.btnDetailToggleMode.text = "Temp °C"
+                detailBinding.btnDetailToggleMode.setTextColor(ContextCompat.getColor(ctx, R.color.brand_terracotta))
+                detailBinding.detailAreaChart.lineColor = ContextCompat.getColor(ctx, R.color.brand_terracotta)
+                detailBinding.detailAreaChart.setChartData(
+                    if (values.size >= 2) values else listOf(0f, currentVal),
+                    labels,
+                    suggestedMaxY = 250f
+                )
+            }
+
+            // Populate compact portrait rows (newest first, up to 8 rows)
+            detailBinding.containerRecentReadings.removeAllViews()
+            val density = resources.displayMetrics.density
+            val padH = (10 * density).toInt()
+            val padV = (7 * density).toInt()
+            val marginB = (5 * density).toInt()
+
+            if (samples.isEmpty()) {
+                val tv = TextView(ctx).apply {
+                    text = "Waiting for live sensor updates from ${activeStoveProfile.deviceId}..."
+                    textSize = 12f
+                    setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+                }
+                detailBinding.containerRecentReadings.addView(tv)
+            } else {
+                samples.asReversed().take(8).forEach { s ->
+                    val row = LinearLayout(ctx).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        setPadding(padH, padV, padH, padV)
+                        setBackgroundResource(R.drawable.bg_input_outlined)
+                        gravity = android.view.Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { setMargins(0, 0, 0, marginB) }
+
+                        val timeTv = TextView(ctx).apply {
+                            text = s.timeFull
+                            textSize = 11.5f
+                            setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.1f)
+                        }
+                        val tempTv = TextView(ctx).apply {
+                            text = "${s.tempC.toInt()}°C"
+                            textSize = 12f
+                            setTextColor(ContextCompat.getColor(ctx, R.color.brand_terracotta))
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 0.8f)
+                        }
+                        val gasTv = TextView(ctx).apply {
+                            text = "${s.gasPpm} PPM"
+                            textSize = 12f
+                            setTextColor(ContextCompat.getColor(ctx, R.color.brand_teal))
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f)
+                        }
+                        val flameTv = TextView(ctx).apply {
+                            text = if (s.flameDetected) "Flame ON" else "Standby"
+                            textSize = 11.5f
+                            setTextColor(
+                                ContextCompat.getColor(
+                                    ctx,
+                                    if (s.flameDetected) R.color.accent_orange else R.color.text_muted
+                                )
+                            )
+                        }
+                        addView(timeTv)
+                        addView(tempTv)
+                        addView(gasTv)
+                        addView(flameTv)
+                    }
+                    detailBinding.containerRecentReadings.addView(row)
+                }
+            }
+        }
+
+        detailBinding.btnDetailToggleMode.setOnClickListener {
+            detailGasMode = !detailGasMode
+            renderDetail()
+        }
+
+        detailBinding.btnCloseActivityDetail.setOnClickListener {
+            dialog.dismiss()
+        }
+
+        renderDetail()
+        dialog.show()
     }
 
     private fun updateFireAndGasGauges(flameDetected: Boolean, tempC: Float, gasPpm: Int) {
@@ -148,8 +321,8 @@ class DashboardFragment : Fragment() {
         binding.fireGaugeView.secondaryUnitText = when {
             tempC >= 250f -> "High Spike"
             flameDetected -> "Flame On"
-            tempC > 0f -> "Cooling"
-            else -> "Standby"
+            tempC > 40f -> "Cooling"
+            else -> "Stove Off"
         }
         binding.fireGaugeView.accentColor = ContextCompat.getColor(
             ctx,
@@ -178,9 +351,14 @@ class DashboardFragment : Fragment() {
         )
     }
 
-    private fun appendTrendSample(tempC: Float, gasPpm: Float) {
+    private fun appendTrendSample(tempC: Float, gasPpm: Float, flameDetected: Boolean = false) {
         val maxSamples = 8
         val timeFmt = SimpleDateFormat("HH:mm", Locale.getDefault())
+        val fullTimeFmt = SimpleDateFormat("h:mm:ss a", Locale.getDefault())
+        val nowDate = Date()
+        val shortTime = timeFmt.format(nowDate)
+        val fullTime = fullTimeFmt.format(nowDate)
+
         if (recentTempSamples.size >= maxSamples) {
             recentTempSamples.removeFirst()
             recentGasSamples.removeFirst()
@@ -188,7 +366,20 @@ class DashboardFragment : Fragment() {
         }
         recentTempSamples.addLast(tempC)
         recentGasSamples.addLast(gasPpm)
-        recentTimeLabels.addLast(timeFmt.format(Date()))
+        recentTimeLabels.addLast(shortTime)
+
+        if (detailedSamples.size >= 15) {
+            detailedSamples.removeFirst()
+        }
+        detailedSamples.addLast(
+            LiveSample(
+                timeShort = shortTime,
+                timeFull = fullTime,
+                tempC = tempC,
+                gasPpm = gasPpm.toInt(),
+                flameDetected = flameDetected
+            )
+        )
         refreshTrendChart()
     }
 
@@ -339,6 +530,43 @@ class DashboardFragment : Fragment() {
         var selectedAlertMinutes: Int? = null
         var isCustomTimeMode = false
         var isCustomUnitHours = false
+        var isAddNewWifiMode = false
+
+        fun updateWifiModeChips() {
+            dialogBinding.chipWifiKeep.setBackgroundResource(
+                if (!isAddNewWifiMode) R.drawable.bg_pill_black else R.drawable.bg_pill_white
+            )
+            dialogBinding.chipWifiKeep.setTextColor(
+                ContextCompat.getColor(ctx, if (!isAddNewWifiMode) R.color.white else R.color.text_secondary)
+            )
+            dialogBinding.chipWifiAddNew.setBackgroundResource(
+                if (isAddNewWifiMode) R.drawable.bg_pill_black else R.drawable.bg_pill_white
+            )
+            dialogBinding.chipWifiAddNew.setTextColor(
+                ContextCompat.getColor(ctx, if (isAddNewWifiMode) R.color.white else R.color.brand_teal)
+            )
+            dialogBinding.layoutWifiInputs.visibility = if (isAddNewWifiMode) View.VISIBLE else View.GONE
+        }
+
+        dialogBinding.chipWifiKeep.setOnClickListener {
+            isAddNewWifiMode = false
+            dialogBinding.tvAddWifiError.visibility = View.GONE
+            dialogBinding.etAddWifiSsid.setBackgroundResource(R.drawable.bg_input_outlined)
+            updateWifiModeChips()
+        }
+
+        dialogBinding.chipWifiAddNew.setOnClickListener {
+            isAddNewWifiMode = true
+            dialogBinding.tvAddWifiError.visibility = View.GONE
+            updateWifiModeChips()
+            dialogBinding.etAddWifiSsid.requestFocus()
+        }
+
+        dialogBinding.btnOpenSetupPortal.setOnClickListener {
+            openCaptivePortalBrowser()
+        }
+
+        updateWifiModeChips()
 
         dialogBinding.btnCustomTimeUnit.text = "mins ▾"
         dialogBinding.btnCustomTimeUnit.setOnClickListener {
@@ -485,6 +713,8 @@ class DashboardFragment : Fragment() {
             dialogBinding.tvStoveNameError.visibility = View.GONE
             dialogBinding.etCustomAlertMinutes.setBackgroundResource(R.drawable.bg_input_outlined)
             dialogBinding.tvAlertTimeError.visibility = View.GONE
+            dialogBinding.etAddWifiSsid.setBackgroundResource(R.drawable.bg_input_outlined)
+            dialogBinding.tvAddWifiError.visibility = View.GONE
 
             val profileName = dialogBinding.etStoveProfileName.text.toString().trim()
             var valid = true
@@ -527,7 +757,20 @@ class DashboardFragment : Fragment() {
                 }
             }
 
+            val newWifiSsid = dialogBinding.etAddWifiSsid.text.toString().trim()
+            val newWifiPass = dialogBinding.etAddWifiPassword.text.toString()
+            if (isAddNewWifiMode && newWifiSsid.isEmpty()) {
+                dialogBinding.etAddWifiSsid.setBackgroundResource(R.drawable.bg_input_outlined_error)
+                dialogBinding.tvAddWifiError.text = "Please enter the Wi-Fi or hotspot name (SSID)."
+                dialogBinding.tvAddWifiError.visibility = View.VISIBLE
+                valid = false
+            }
+
             if (!valid || chosenId.isNullOrBlank() || finalAlertMinutes == null) return@setOnClickListener
+
+            if (isAddNewWifiMode && newWifiSsid.isNotEmpty()) {
+                StoveProfileManager.addDeviceWifiNetwork(chosenId, newWifiSsid, newWifiPass)
+            }
 
             activeStoveProfile = StoveProfileManager.addProfile(ctx, profileName, chosenId, finalAlertMinutes)
             com.example.stoveaide.StoveNotificationHelper.setAlertThresholdMinutes(finalAlertMinutes)
@@ -540,6 +783,137 @@ class DashboardFragment : Fragment() {
         runScan()
     }
 
+    private fun openCaptivePortalBrowser() {
+        val ctx = context ?: return
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("http://192.168.4.1")))
+        } catch (_: Exception) {
+            Toast.makeText(ctx, "Connect phone to 'StoveAide-Setup' Wi-Fi, then open http://192.168.4.1", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showManageWifiDialog() {
+        val ctx = context ?: return
+        val dialogBinding = DialogManageWifiBinding.inflate(layoutInflater)
+        val deviceId = activeStoveProfile.deviceId
+        dialogBinding.tvWifiDialogTitle.text = "Wi-Fi for ${activeStoveProfile.name}"
+
+        val dialog = AlertDialog.Builder(ctx)
+            .setView(dialogBinding.root)
+            .create()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+
+        fun refreshWifiList() {
+            dialogBinding.tvWifiDialogStatus.text = "Checking $deviceId Wi-Fi status..."
+            dialogBinding.containerSavedWifi.removeAllViews()
+            StoveProfileManager.fetchDeviceWifiState(
+                deviceId = deviceId,
+                onResult = { state ->
+                    val statusLine = when {
+                        state.isOnline && state.connectedSsid.isNotBlank() ->
+                            "Connected: ${state.connectedSsid} (${state.ipAddress})"
+                        state.isOnline ->
+                            "Online • IP ${state.ipAddress}"
+                        state.connectedSsid.isNotBlank() ->
+                            "Last Wi-Fi: ${state.connectedSsid} (Standby)"
+                        else ->
+                            "$deviceId • Waiting for ESP32 heartbeat"
+                    }
+                    dialogBinding.tvWifiDialogStatus.text = statusLine
+
+                    val density = resources.displayMetrics.density
+                    val padH = (12 * density).toInt()
+                    val padV = (8 * density).toInt()
+                    val marginB = (6 * density).toInt()
+
+                    if (state.savedNetworks.isEmpty()) {
+                        val emptyTv = TextView(ctx).apply {
+                            text = "No extra fallback networks added in app yet. Default ESP32 Wi-Fi is active."
+                            textSize = 12f
+                            setTextColor(ContextCompat.getColor(ctx, R.color.text_muted))
+                        }
+                        dialogBinding.containerSavedWifi.addView(emptyTv)
+                    } else {
+                        state.savedNetworks.forEach { net ->
+                            val row = LinearLayout(ctx).apply {
+                                orientation = LinearLayout.HORIZONTAL
+                                setPadding(padH, padV, padH, padV)
+                                setBackgroundResource(R.drawable.bg_input_outlined)
+                                gravity = android.view.Gravity.CENTER_VERTICAL
+                                layoutParams = LinearLayout.LayoutParams(
+                                    LinearLayout.LayoutParams.MATCH_PARENT,
+                                    LinearLayout.LayoutParams.WRAP_CONTENT
+                                ).apply { setMargins(0, 0, 0, marginB) }
+
+                                val ssidTv = TextView(ctx).apply {
+                                    val activeTag = if (net.ssid.equals(state.connectedSsid, ignoreCase = true) && state.isOnline) " • Active" else ""
+                                    text = "${net.ssid}$activeTag"
+                                    textSize = 13f
+                                    setTextColor(ContextCompat.getColor(ctx, R.color.text_primary))
+                                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                                }
+                                val removeBtn = TextView(ctx).apply {
+                                    text = "Remove"
+                                    textSize = 12f
+                                    setTextColor(ContextCompat.getColor(ctx, R.color.input_error_red))
+                                    isClickable = true
+                                    isFocusable = true
+                                    setPadding((8 * density).toInt(), 0, 0, 0)
+                                    setOnClickListener {
+                                        StoveProfileManager.removeDeviceWifiNetwork(deviceId, net.id) {
+                                            refreshWifiList()
+                                        }
+                                    }
+                                }
+                                addView(ssidTv)
+                                addView(removeBtn)
+                            }
+                            dialogBinding.containerSavedWifi.addView(row)
+                        }
+                    }
+                },
+                onError = { err ->
+                    dialogBinding.tvWifiDialogStatus.text = "Unable to load Wi-Fi state: $err"
+                }
+            )
+        }
+
+        dialogBinding.btnOpenPortalFromManage.setOnClickListener {
+            openCaptivePortalBrowser()
+        }
+
+        dialogBinding.btnCloseManageWifi.setOnClickListener { dialog.dismiss() }
+
+        dialogBinding.btnSaveNewWifi.setOnClickListener {
+            dialogBinding.etManageWifiSsid.setBackgroundResource(R.drawable.bg_input_outlined)
+            dialogBinding.tvManageWifiSsidError.visibility = View.GONE
+
+            val ssid = dialogBinding.etManageWifiSsid.text.toString().trim()
+            val pass = dialogBinding.etManageWifiPassword.text.toString()
+
+            if (ssid.isEmpty()) {
+                dialogBinding.etManageWifiSsid.setBackgroundResource(R.drawable.bg_input_outlined_error)
+                dialogBinding.tvManageWifiSsidError.text = "Please enter a Wi-Fi or hotspot name (SSID)."
+                dialogBinding.tvManageWifiSsidError.visibility = View.VISIBLE
+                return@setOnClickListener
+            }
+
+            StoveProfileManager.addDeviceWifiNetwork(deviceId, ssid, pass) { ok, err ->
+                if (ok) {
+                    dialogBinding.etManageWifiSsid.setText("")
+                    dialogBinding.etManageWifiPassword.setText("")
+                    refreshWifiList()
+                } else {
+                    dialogBinding.tvManageWifiSsidError.text = err ?: "Failed to save Wi-Fi network."
+                    dialogBinding.tvManageWifiSsidError.visibility = View.VISIBLE
+                }
+            }
+        }
+
+        dialog.show()
+        refreshWifiList()
+    }
+
     private fun showEditAlertPreferenceDialog() {
         val ctx = context ?: return
         val dialogBinding = DialogAddStoveBinding.inflate(layoutInflater)
@@ -548,6 +922,7 @@ class DashboardFragment : Fragment() {
             "Choose when StoveAide notifies your phone if ${activeStoveProfile.name} (${activeStoveProfile.deviceId}) stays on."
         dialogBinding.layoutDeviceSection.visibility = View.GONE
         dialogBinding.layoutProfileNameSection.visibility = View.GONE
+        dialogBinding.layoutWifiSetupSection.visibility = View.GONE
         dialogBinding.btnConfirmAddStove.text = "Save Time"
 
         val dialog = AlertDialog.Builder(ctx)
@@ -669,74 +1044,57 @@ class DashboardFragment : Fragment() {
         stoveDataListener = null
         realtimeMinutesListener?.remove()
         realtimeMinutesListener = null
+        heartbeatListener?.remove()
+        heartbeatListener = null
+        offlineWatchdogRunnable?.let { offlineWatchdogHandler.removeCallbacks(it) }
+        offlineWatchdogRunnable = null
 
         recentTempSamples.clear()
         recentGasSamples.clear()
         recentTimeLabels.clear()
+        detailedSamples.clear()
+        lastEsp32HeartbeatEpoch = 0L
+        lastStoveData = null
+        isDeviceCurrentlyOnline = true
 
         val deviceId = activeStoveProfile.deviceId
 
+        // 1. Live ESP32 heartbeat listener + 3s watchdog for real-time offline detection
+        val hbRef = FirestoreManager.realtimeDatabase?.getReference("devices/$deviceId/status/lastHeartbeat")
+        val hbValueListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                lastEsp32HeartbeatEpoch = (snapshot.value as? Number)?.toLong() ?: 0L
+                evaluateDeviceOnlineState()
+            }
+
+            override fun onCancelled(error: DatabaseError) {}
+        }
+        hbRef?.addValueEventListener(hbValueListener)
+        heartbeatListener = ListenerRegistration { hbRef?.removeEventListener(hbValueListener) }
+
+        val ticker = object : Runnable {
+            override fun run() {
+                if (_binding == null) return
+                evaluateDeviceOnlineState()
+                offlineWatchdogHandler.postDelayed(this, 3000L)
+            }
+        }
+        offlineWatchdogRunnable = ticker
+        offlineWatchdogHandler.postDelayed(ticker, 3000L)
+
         stoveDataListener = FirestoreManager.listenToStoveData(deviceId) { stove ->
             UsageLogger.processStoveData(stove)
+            lastStoveData = stove
             if (_binding == null) return@listenToStoveData
-            val alertGoal = activeStoveProfile.alertThresholdMinutes.coerceAtLeast(1)
-            binding.stoveGaugeView.progress = (stove.activeMinutes.toFloat() / alertGoal.toFloat()) * 100f
-
-            updateFireAndGasGauges(stove.flameDetected, stove.temperatureCelsius, stove.gasLevelPpm)
-            appendTrendSample(stove.temperatureCelsius, stove.gasLevelPpm.toFloat())
-
-            binding.tvCard1Sub.text = when {
-                stove.flameDetected -> "Flame Active"
-                stove.lpgValveOpen -> "Flame Off"
-                stove.temperatureCelsius > 0f -> "Standby"
-                else -> "Standby"
+            val nowSec = System.currentTimeMillis() / 1000L
+            val onlineNow = lastEsp32HeartbeatEpoch > 0L && (nowSec - lastEsp32HeartbeatEpoch) <= 18L
+            isDeviceCurrentlyOnline = onlineNow
+            if (!onlineNow) {
+                renderDeviceOfflineUi()
+                return@listenToStoveData
             }
-
-            val tempQuality = when {
-                stove.temperatureCelsius >= 250f -> "High Spike"
-                stove.temperatureCelsius >= 120f -> "Cooking"
-                stove.temperatureCelsius > 0f -> "Normal"
-                else -> "Standby"
-            }
-            binding.tvCard2Sub.text = "${stove.temperatureCelsius.toInt()}°C • $tempQuality"
-
-            val gasQuality = when {
-                stove.gasLevelPpm >= 400 -> "Leak Detected"
-                stove.gasLevelPpm > 150 -> "Normal"
-                else -> "Safe"
-            }
-            binding.tvCard3Sub.text = "${stove.gasLevelPpm} PPM • $gasQuality"
-
-            when {
-                stove.gasLevelPpm >= 400 -> {
-                    binding.tvAlertTag.text = "DANGER: GAS LEAK"
-                    binding.tvAlertDesc.text = "High gas levels detected (${stove.gasLevelPpm} PPM). Please turn off your stove and check ventilation."
-                }
-                stove.temperatureCelsius >= 250f -> {
-                    binding.tvAlertTag.text = "ATTENTION NEEDED"
-                    binding.tvAlertDesc.text = "High temperature spike detected (${stove.temperatureCelsius.toInt()}°C). Please check your burner."
-                }
-                stove.lpgValveOpen && !stove.flameDetected && stove.activeMinutes > 0 -> {
-                    binding.tvAlertTag.text = "FLAMEOUT DETECTED"
-                    binding.tvAlertDesc.text = "Gas valve is open but no flame is detected. Gas may be escaping."
-                }
-                stove.lpgValveOpen && stove.activeMinutes > 0 -> {
-                    binding.tvAlertTag.text = if (stove.activeMinutes >= 14) "ATTENTION NEEDED" else "STOVE ACTIVE"
-                    binding.tvAlertDesc.text = "The stove has been on ${stove.activeMinutes} min. You'll get an alert at ${stove.maxAlertMinutes} min if unattended."
-                }
-                stove.lpgValveOpen -> {
-                    binding.tvAlertTag.text = "STOVE READY"
-                    binding.tvAlertDesc.text = "Gas valve is OPEN and ready for cooking."
-                }
-                stove.temperatureCelsius > 0f || stove.flameDetected -> {
-                    binding.tvAlertTag.text = "STOVE COOLING"
-                    binding.tvAlertDesc.text = "Safety solenoid valve is CLOSED. Burner is cooling down."
-                }
-                else -> {
-                    binding.tvAlertTag.text = "STOVE STANDBY"
-                    binding.tvAlertDesc.text = "No stove activity recorded. Turn on your stove or use the dashboard simulator to start monitoring."
-                }
-            }
+            renderLiveStoveUi(stove)
+            appendTrendSample(stove.temperatureCelsius, stove.gasLevelPpm.toFloat(), stove.flameDetected)
         }
 
         realtimeMinutesListener = FirestoreManager.listenToRealtimeMinutes(
@@ -748,6 +1106,128 @@ class DashboardFragment : Fragment() {
                 binding.tvTimerLabel.text = "Cooking duration"
             }
         )
+    }
+
+    private fun evaluateDeviceOnlineState() {
+        if (_binding == null) return
+        val nowSec = System.currentTimeMillis() / 1000L
+        val onlineNow = lastEsp32HeartbeatEpoch > 0L && (nowSec - lastEsp32HeartbeatEpoch) <= 18L
+        val ctx = context ?: return
+
+        if (onlineNow) {
+            binding.btnWifiPreference.text = "Wi-Fi"
+            binding.btnWifiPreference.setTextColor(ContextCompat.getColor(ctx, R.color.brand_teal))
+            if (!isDeviceCurrentlyOnline) {
+                isDeviceCurrentlyOnline = true
+                lastStoveData?.let { renderLiveStoveUi(it) }
+            }
+        } else {
+            isDeviceCurrentlyOnline = false
+            binding.btnWifiPreference.text = "Disconnected"
+            binding.btnWifiPreference.setTextColor(ContextCompat.getColor(ctx, R.color.status_dangerous_red))
+            renderDeviceOfflineUi()
+        }
+    }
+
+    private fun renderDeviceOfflineUi() {
+        val ctx = context ?: return
+        binding.stoveGaugeView.progress = 0f
+        binding.tvTimerLabel.text = "Monitoring Paused"
+
+        binding.tvCard1Sub.text = "No Signal"
+        binding.tvCard2Sub.text = "-- • No Signal"
+        binding.tvCard3Sub.text = "-- • No Signal"
+
+        binding.fireGaugeView.progress = 0f
+        binding.fireGaugeView.primaryValueText = "--"
+        binding.fireGaugeView.secondaryUnitText = "Disconnected"
+        binding.fireGaugeView.accentColor = ContextCompat.getColor(ctx, R.color.status_dangerous_red)
+
+        binding.gasGaugeView.progress = 0f
+        binding.gasGaugeView.primaryValueText = "--"
+        binding.gasGaugeView.secondaryUnitText = "Disconnected"
+        binding.gasGaugeView.accentColor = ContextCompat.getColor(ctx, R.color.status_dangerous_red)
+
+        binding.tvAlertTag.text = "SENSOR DISCONNECTED"
+        binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.status_dangerous_red))
+        binding.tvAlertDesc.text = "${activeStoveProfile.name} (${activeStoveProfile.deviceId}) is disconnected — monitoring paused. Check power or Wi-Fi."
+    }
+
+    private fun renderLiveStoveUi(stove: StoveData) {
+        if (_binding == null) return
+        val alertGoal = activeStoveProfile.alertThresholdMinutes.coerceAtLeast(1)
+        binding.stoveGaugeView.progress = (stove.activeMinutes.toFloat() / alertGoal.toFloat()) * 100f
+        binding.tvTimerLabel.text = if (stove.activeMinutes == 0 && !stove.flameDetected && !stove.lpgValveOpen) {
+            "Stove Off • Monitoring"
+        } else {
+            "Cooking duration"
+        }
+
+        updateFireAndGasGauges(stove.flameDetected, stove.temperatureCelsius, stove.gasLevelPpm)
+
+        binding.tvCard1Sub.text = when {
+            stove.flameDetected -> "Flame Active"
+            stove.lpgValveOpen -> "Flame Off"
+            else -> "Stove Off"
+        }
+
+        val tempQuality = when {
+            stove.temperatureCelsius >= 250f -> "High Spike"
+            stove.temperatureCelsius >= 120f -> "Cooking"
+            stove.temperatureCelsius > 0f -> "Normal"
+            else -> "Standby"
+        }
+        binding.tvCard2Sub.text = "${stove.temperatureCelsius.toInt()}°C • $tempQuality"
+
+        val gasQuality = when {
+            stove.gasLevelPpm >= 400 -> "Leak Detected"
+            stove.gasLevelPpm > 150 -> "Normal"
+            else -> "Safe"
+        }
+        binding.tvCard3Sub.text = "${stove.gasLevelPpm} PPM • $gasQuality"
+
+        val ctx = context ?: return
+        val alertLimitLabel = StoveProfileManager.formatDurationLabel(alertGoal)
+        when {
+            stove.gasLevelPpm >= 400 -> {
+                binding.tvAlertTag.text = "DANGER: GAS LEAK"
+                binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.status_dangerous_red))
+                binding.tvAlertDesc.text = "High gas levels detected (${stove.gasLevelPpm} PPM). Please turn off your stove and check ventilation."
+            }
+            stove.temperatureCelsius >= 250f -> {
+                binding.tvAlertTag.text = "ATTENTION NEEDED: HIGH HEAT"
+                binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.status_dangerous_red))
+                binding.tvAlertDesc.text = "High temperature spike detected (${stove.temperatureCelsius.toInt()}°C). Please check your burner."
+            }
+            stove.lpgValveOpen && !stove.flameDetected && stove.activeMinutes > 0 -> {
+                binding.tvAlertTag.text = "FLAMEOUT DETECTED"
+                binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.status_dangerous_red))
+                binding.tvAlertDesc.text = "Gas valve is open but no flame is detected. Gas may be escaping — check your stove immediately."
+            }
+            (stove.lpgValveOpen || stove.flameDetected) && stove.activeMinutes > 0 -> {
+                val nearLimit = stove.activeMinutes >= (alertGoal * 0.75f).toInt().coerceAtLeast(1)
+                binding.tvAlertTag.text = if (nearLimit) "ATTENTION NEEDED" else "STOVE ACTIVE"
+                binding.tvAlertTag.setTextColor(
+                    ContextCompat.getColor(ctx, if (nearLimit) R.color.brand_terracotta else R.color.brand_teal)
+                )
+                binding.tvAlertDesc.text = "The stove has been on ${stove.activeMinutes} min. Tap \"I'm Monitoring\" to reset the timer (alert limit: $alertLimitLabel)."
+            }
+            stove.lpgValveOpen -> {
+                binding.tvAlertTag.text = "STOVE READY"
+                binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.brand_teal))
+                binding.tvAlertDesc.text = "Gas valve is OPEN and ready for cooking."
+            }
+            stove.temperatureCelsius > 40f || stove.flameDetected -> {
+                binding.tvAlertTag.text = "STOVE COOLING"
+                binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.brand_terracotta))
+                binding.tvAlertDesc.text = "Burner is cooling down (${stove.temperatureCelsius.toInt()}°C). StoveAide is still monitoring."
+            }
+            else -> {
+                binding.tvAlertTag.text = "STOVE OFF • MONITORING"
+                binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.brand_teal))
+                binding.tvAlertDesc.text = "All sensors are normal and actively monitoring. Alert limit is set to $alertLimitLabel."
+            }
+        }
     }
 
     override fun onResume() {
@@ -789,6 +1269,10 @@ class DashboardFragment : Fragment() {
 
     override fun onDestroyView() {
         super.onDestroyView()
+        offlineWatchdogRunnable?.let { offlineWatchdogHandler.removeCallbacks(it) }
+        offlineWatchdogRunnable = null
+        heartbeatListener?.remove()
+        heartbeatListener = null
         stoveDataListener?.remove()
         stoveDataListener = null
         realtimeMinutesListener?.remove()

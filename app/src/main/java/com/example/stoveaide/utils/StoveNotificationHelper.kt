@@ -6,6 +6,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -32,6 +34,7 @@ object StoveNotificationHelper {
     private var isListening = false
     private var listenerRegistration: ListenerRegistration? = null
     private var rtdbValueListener: ValueEventListener? = null
+    private var rtdbHeartbeatListener: ValueEventListener? = null
     private var activeStoveId: String = ""
     private var lastNotifiedTimestamp = 0L
     private var lastDurationNotifiedTimestamp = 0L
@@ -43,6 +46,14 @@ object StoveNotificationHelper {
     private var lastRecordedGas = -1
     private var hasReceivedInitialSnapshot = false
     private var configuredAlertThresholdMinutes = 60
+
+    // Real-time ESP32 offline watchdog state
+    private const val OFFLINE_TIMEOUT_SECONDS = 18L
+    private val watchdogHandler = Handler(Looper.getMainLooper())
+    private var watchdogRunnable: Runnable? = null
+    private var lastEsp32HeartbeatEpoch = 0L
+    private var wasEsp32Online = false
+    private var hasNotifiedEsp32Offline = false
 
     fun setAlertThresholdMinutes(minutes: Int) {
         configuredAlertThresholdMinutes = minutes.coerceAtLeast(1)
@@ -138,6 +149,52 @@ object StoveNotificationHelper {
         rtdbValueListener = rtdbListener
         FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId")?.addValueEventListener(rtdbListener)
 
+        // 1b. Listen to ESP32 heartbeat & run watchdog to detect sudden offline/unplug in real time
+        val appCtx = context.applicationContext
+        val hbListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                val hb = (snapshot.value as? Number)?.toLong() ?: 0L
+                lastEsp32HeartbeatEpoch = hb
+                val nowSec = System.currentTimeMillis() / 1000L
+                if (hb > 0L && (nowSec - hb) <= OFFLINE_TIMEOUT_SECONDS) {
+                    wasEsp32Online = true
+                    hasNotifiedEsp32Offline = false
+                }
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                Log.w(TAG, "RTDB heartbeat listener error: ${error.message}")
+            }
+        }
+        rtdbHeartbeatListener = hbListener
+        FirestoreManager.realtimeDatabase?.getReference("devices/$stoveId/status/lastHeartbeat")
+            ?.addValueEventListener(hbListener)
+
+        watchdogRunnable?.let { watchdogHandler.removeCallbacks(it) }
+        val ticker = object : Runnable {
+            override fun run() {
+                if (!isListening) return
+                val nowSec = System.currentTimeMillis() / 1000L
+                val isStale = lastEsp32HeartbeatEpoch <= 0L || (nowSec - lastEsp32HeartbeatEpoch) > OFFLINE_TIMEOUT_SECONDS
+                if (wasEsp32Online && isStale && !hasNotifiedEsp32Offline) {
+                    hasNotifiedEsp32Offline = true
+                    wasEsp32Online = false
+                    val timeStr = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+                    val offlineMsg = "StoveAide sensor ($stoveId) disconnected — monitoring paused. Please check power or Wi-Fi."
+                    showSystemNotification(appCtx, "Sensor Disconnected", offlineMsg)
+                    StoveRepository.addNotification(
+                        message = offlineMsg,
+                        dateLabel = "Today",
+                        timeLabel = timeStr,
+                        stoveId = stoveId
+                    )
+                }
+                watchdogHandler.postDelayed(this, 5000L)
+            }
+        }
+        watchdogRunnable = ticker
+        watchdogHandler.postDelayed(ticker, 5000L)
+
         // 2. Listen to Firestore
         val db = FirestoreManager.firestore
         if (db != null) {
@@ -165,6 +222,16 @@ object StoveNotificationHelper {
                 ?.removeEventListener(rtdbValueListener!!)
             rtdbValueListener = null
         }
+        if (rtdbHeartbeatListener != null && activeStoveId.isNotBlank()) {
+            FirestoreManager.realtimeDatabase?.getReference("devices/$activeStoveId/status/lastHeartbeat")
+                ?.removeEventListener(rtdbHeartbeatListener!!)
+            rtdbHeartbeatListener = null
+        }
+        watchdogRunnable?.let { watchdogHandler.removeCallbacks(it) }
+        watchdogRunnable = null
+        lastEsp32HeartbeatEpoch = 0L
+        wasEsp32Online = false
+        hasNotifiedEsp32Offline = false
         activeStoveId = ""
         isListening = false
         lastNotifiedTimestamp = 0L

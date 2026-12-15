@@ -330,19 +330,5 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Diagnostic & Procedure Info Card -->
-        <TextView
-            android:id="@+id/tvDiagnosticFooter"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:lineSpacingExtra="2dp"
-            android:text="Communication Flow:\nAndroid MVP View ➔ Presenter ➔ Firebase ➔ ESP32 ➔ GPIO Pin\nESP32 Actual Read ➔ Firebase Status ➔ Android Presenter ➔ View"
-            android:textColor="@color/text_muted"
-            android:textSize="12sp"
-            app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/controlsLayout" />
-
     </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.core.widget.NestedScrollView>

@@ -233,9 +233,7 @@ object StoveRepository {
             for (child in snapshot.children) {
                 val id = child.key ?: continue
                 val alreadyMonitored = child.child("monitored").getValue(Boolean::class.java) ?: false
-                val msg = (child.child("message").getValue(String::class.java) ?: "").lowercase()
-                val isOfflineNotice = msg.contains("offline") || msg.contains("disconnected") || msg.contains("unreachable")
-                if (!alreadyMonitored && !isOfflineNotice) {
+                if (!alreadyMonitored) {
                     updates["$id/monitored"] = true
                     updates["$id/monitoredAt"] = monitoredTime
                     updatedCount++

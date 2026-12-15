@@ -47,4 +47,12 @@ object StoveNotificationHelper {
     fun setForegroundAlertListener(listener: ((title: String, message: String, telemetrySummary: String) -> Unit)?) {
         com.example.stoveaide.utils.StoveNotificationHelper.setForegroundAlertListener(listener)
     }
+
+    fun setMuteDurationAlertsForSession(muted: Boolean) {
+        com.example.stoveaide.utils.StoveNotificationHelper.setMuteDurationAlertsForSession(muted)
+    }
+
+    fun isDurationAlertsMuted(): Boolean {
+        return com.example.stoveaide.utils.StoveNotificationHelper.isDurationAlertsMuted()
+    }
 }

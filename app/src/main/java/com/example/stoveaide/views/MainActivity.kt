@@ -155,15 +155,32 @@ class MainActivity : AppCompatActivity() {
         sheetBinding.tvSheetMessage.text = alertMessage
         sheetBinding.tvSheetTelemetry.text = telemetrySummary
 
+        // Show "Do not show cooking time alert again" ONLY for duration/time warnings (never mute heat/gas/flameout)
+        val lowerTag = alertTag.lowercase()
+        val lowerMsg = alertMessage.lowercase()
+        val isDurationWarning = lowerTag.contains("longer") ||
+            lowerMsg.contains("active for") ||
+            lowerMsg.contains("been on") ||
+            lowerMsg.contains("alert limit") ||
+            lowerMsg.contains("limit:")
+        sheetBinding.cbMuteDurationAlerts.visibility =
+            if (isDurationWarning) android.view.View.VISIBLE else android.view.View.GONE
+        sheetBinding.cbMuteDurationAlerts.isChecked = StoveNotificationHelper.isDurationAlertsMuted()
+
         sheetBinding.btnSheetConfirmMonitoring.setOnClickListener {
             val activeStove = StoveProfileManager.getActiveProfile(this)
+            val muteDuration = isDurationWarning && sheetBinding.cbMuteDurationAlerts.isChecked
+            if (muteDuration) {
+                StoveNotificationHelper.setMuteDurationAlertsForSession(true)
+            }
             FirestoreManager.checkInStove(activeStove.deviceId, currentMinutes = 0)
             StoveRepository.markLatestAlertsAsMonitored(activeStove.deviceId)
-            Toast.makeText(
-                this,
-                "Confirmed monitored! ${activeStove.name} timer reset.",
-                Toast.LENGTH_SHORT
-            ).show()
+            val toastMsg = if (muteDuration) {
+                "Confirmed monitored! Cooking time alerts muted for this session."
+            } else {
+                "Confirmed monitored! ${activeStove.name} timer reset."
+            }
+            Toast.makeText(this, toastMsg, Toast.LENGTH_SHORT).show()
             sheet.dismiss()
         }
 

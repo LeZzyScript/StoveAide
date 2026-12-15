@@ -64,12 +64,23 @@
         android:textSize="12.5sp"
         android:textStyle="bold" />
 
+    <!-- Optional Mute for Cooking Time Alerts Only (Still alerts on Heat / Gas / Flameout) -->
+    <CheckBox
+        android:id="@+id/cbMuteDurationAlerts"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:buttonTint="@color/brand_teal"
+        android:text="Do not show cooking time alert again for this session (heat &amp; gas alerts stay active)"
+        android:textColor="@color/text_secondary"
+        android:textSize="12.5sp" />
+
     <!-- Full-Width "I'm Monitoring" Confirmation Button -->
     <androidx.appcompat.widget.AppCompatButton
         android:id="@+id/btnSheetConfirmMonitoring"
         android:layout_width="match_parent"
         android:layout_height="50dp"
-        android:layout_marginTop="18dp"
+        android:layout_marginTop="14dp"
         android:background="@drawable/bg_pill_black"
         android:text="@string/monitoring_btn"
         android:textAllCaps="false"

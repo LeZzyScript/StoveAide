@@ -746,6 +746,10 @@
                     <span class="bulb-dot" id="virtualBulb"></span>
                     <span id="virtualLedText">LED: OFF</span>
                 </div>
+                <label class="check-box" id="keepOnlineToggleWrap" style="padding:7px 12px;border-color:var(--brand-teal);background:#F0FAF7;" title="Temporarily keeps ESP32 heartbeat alive every 4s so the Android app stays online during demo even without a plugged-in ESP32">
+                    <input type="checkbox" id="chkKeepEspOnline" checked onchange="onKeepEspOnlineChanged(this.checked)" />
+                    <span>Keep ESP32 Online (Demo)</span>
+                </label>
                 <button class="btn btn-teal btn-sm" id="btnVirtualEsp" onclick="toggleVirtualEsp()">
                     ▶ Start Virtual ESP32
                 </button>
@@ -950,6 +954,9 @@
         let activeTab = "logs";
         let accountStoveProfiles = [];
         let userProfileListener = null;
+        let lastWebPushCheckInTs = 0;
+        let lastKnownCheckInTs = 0;
+        let lastRemoteMinutes = null;
 
         // ------------------------------------------------------------
         // Firebase Auth & Account RTDB Profile Sync
@@ -1159,7 +1166,12 @@
             document.getElementById("inputCustomStove").value = clean;
             renderAccountStoveChips();
             bindStoveListeners();
-            if (virtualEspRunning) sendVirtualHeartbeat();
+            const keepOnline = document.getElementById("chkKeepEspOnline")?.checked;
+            if (keepOnline && !virtualEspRunning) {
+                startVirtualEsp(true);
+            } else if (virtualEspRunning) {
+                sendVirtualHeartbeat();
+            }
             logEvent(`Switched target device to ${clean}`);
         }
 
@@ -1170,9 +1182,11 @@
 
         function bindStoveListeners() {
             detachListeners();
+            lastKnownCheckInTs = 0;
+            lastRemoteMinutes = null;
             const userBase = getUserScopedStoveBase(currentStoveId);
 
-            // 1. Live Stove Node (syncs maxAlertMinutes & current readings)
+            // 1. Live Stove Node (syncs maxAlertMinutes & detects "I'm Monitoring" reset from Android app)
             const stoveRef = rtdb.ref(`stoves/${currentStoveId}`);
             const stoveFn = snap => {
                 const data = snap.val();
@@ -1183,6 +1197,34 @@
                         `App Alert Limit: ${formatDuration(currentMaxAlertMinutes)}`;
                     document.getElementById("descTimeLimit").textContent =
                         `Sets active time to ${currentMaxAlertMinutes} min (${formatDuration(currentMaxAlertMinutes)})`;
+                }
+
+                // Sync timer back to 0 when the Android app confirms "I'm Monitoring"
+                if (typeof data.activeMinutes === "number") {
+                    const remoteMins = data.activeMinutes;
+                    const remoteCheckInTs = typeof data.lastCheckInTimestamp === "number" ? data.lastCheckInTimestamp : 0;
+                    const isExternalReset = remoteMins === 0 &&
+                        remoteCheckInTs !== lastWebPushCheckInTs &&
+                        (
+                            (remoteCheckInTs > 0 && remoteCheckInTs !== lastKnownCheckInTs) ||
+                            (lastRemoteMinutes !== null && lastRemoteMinutes > 0) ||
+                            (activeSession && activeSession.minutes > 0) ||
+                            parseInt(document.getElementById("rngMinutes").value, 10) > 0
+                        );
+
+                    if (isExternalReset) {
+                        lastKnownCheckInTs = remoteCheckInTs || Date.now();
+                        document.getElementById("rngMinutes").value = 0;
+                        if (activeSession) {
+                            activeSession.minutes = 0;
+                            activeSession.startTimestamp = Date.now();
+                            updateSessionUi();
+                        }
+                        refreshSliderLabels();
+                        logEvent("Android app confirmed 'I'm Monitoring' — cooking timer synced to 0 min");
+                        showToast("Synced: App confirmed monitoring (timer reset to 0 min)");
+                    }
+                    lastRemoteMinutes = remoteMins;
                 }
             };
             stoveRef.on("value", stoveFn);
@@ -1261,40 +1303,73 @@
         }
 
         // ------------------------------------------------------------
-        // Virtual ESP32 Heartbeat (Online / Simulate Unplug)
+        // Virtual ESP32 Heartbeat (Online / Keep-Online Demo Lock / Simulate Unplug)
         // ------------------------------------------------------------
+        function onKeepEspOnlineChanged(checked) {
+            const wrap = document.getElementById("keepOnlineToggleWrap");
+            if (checked) {
+                wrap.style.borderColor = "var(--brand-teal)";
+                wrap.style.background = "#F0FAF7";
+                if (!virtualEspRunning) {
+                    startVirtualEsp(false);
+                }
+            } else {
+                wrap.style.borderColor = "var(--border-subtle)";
+                wrap.style.background = "#FFF";
+                if (virtualEspRunning) {
+                    stopVirtualEsp();
+                }
+            }
+        }
+
         function toggleVirtualEsp() {
             if (virtualEspRunning) {
                 stopVirtualEsp();
             } else {
-                startVirtualEsp();
+                startVirtualEsp(false);
             }
         }
 
-        function startVirtualEsp() {
+        function startVirtualEsp(silent = false) {
             virtualEspRunning = true;
+            const chk = document.getElementById("chkKeepEspOnline");
+            if (chk) chk.checked = true;
+            const wrap = document.getElementById("keepOnlineToggleWrap");
+            if (wrap) {
+                wrap.style.borderColor = "var(--brand-teal)";
+                wrap.style.background = "#F0FAF7";
+            }
             const btn = document.getElementById("btnVirtualEsp");
             btn.textContent = "⏹ Stop Virtual ESP32";
             btn.className = "btn btn-danger btn-sm";
-            document.getElementById("heartbeatHint").textContent = "Heartbeat: ONLINE (every 5s)";
+            document.getElementById("heartbeatHint").textContent = "Demo Lock: ONLINE (every 4s)";
             document.getElementById("heartbeatHint").style.color = "var(--status-safe)";
             sendVirtualHeartbeat();
             clearInterval(virtualHeartbeatTimer);
-            virtualHeartbeatTimer = setInterval(sendVirtualHeartbeat, 5000);
-            showToast(`Virtual ESP32 (${currentStoveId}) is now ONLINE`);
-            logEvent(`Started Virtual ESP32 heartbeat for ${currentStoveId}`);
+            virtualHeartbeatTimer = setInterval(sendVirtualHeartbeat, 4000);
+            if (!silent) {
+                showToast(`Virtual ESP32 (${currentStoveId}) locked ONLINE`);
+            }
+            logEvent(`Started Virtual ESP32 keep-online heartbeat for ${currentStoveId} (every 4s)`);
         }
 
         function stopVirtualEsp() {
             virtualEspRunning = false;
+            const chk = document.getElementById("chkKeepEspOnline");
+            if (chk) chk.checked = false;
+            const wrap = document.getElementById("keepOnlineToggleWrap");
+            if (wrap) {
+                wrap.style.borderColor = "var(--border-subtle)";
+                wrap.style.background = "#FFF";
+            }
             clearInterval(virtualHeartbeatTimer);
             virtualHeartbeatTimer = null;
             const btn = document.getElementById("btnVirtualEsp");
             btn.textContent = "▶ Start Virtual ESP32";
             btn.className = "btn btn-teal btn-sm";
-            document.getElementById("heartbeatHint").textContent = "Heartbeat Stopped (App offline in ~18s)";
+            document.getElementById("heartbeatHint").textContent = "Heartbeat Stopped (Dashboard offline in ~18s)";
             document.getElementById("heartbeatHint").style.color = "var(--status-danger)";
-            showToast("Virtual ESP32 unplugged — app will notify in ~18s");
+            showToast("Virtual ESP32 stopped — dashboard will show disconnected in ~18s");
             logEvent(`Stopped Virtual ESP32 heartbeat for ${currentStoveId}`);
         }
 
@@ -1348,6 +1423,8 @@
             const valve = document.getElementById("chkValve").checked;
             const status = computeStatus(tempC, gasPpm, flame, valve, mins);
 
+            const pushTs = Date.now();
+            lastWebPushCheckInTs = pushTs;
             const payload = {
                 stoveId: currentStoveId,
                 status,
@@ -1358,7 +1435,7 @@
                 flameBehaviorScore: flameScore,
                 flameDetected: flame,
                 lpgValveOpen: valve,
-                lastCheckInTimestamp: Date.now()
+                lastCheckInTimestamp: pushTs
             };
 
             if (activeSession) {
@@ -1366,6 +1443,15 @@
                 activeSession.maxTemp = Math.max(activeSession.maxTemp, tempC);
                 activeSession.maxGas = Math.max(activeSession.maxGas, gasPpm);
                 updateSessionUi();
+            }
+
+            // Keep ESP32 online in Demo Mode so the offline watchdog never overrides live demo telemetry
+            if (document.getElementById("chkKeepEspOnline")?.checked) {
+                if (!virtualEspRunning) {
+                    startVirtualEsp(true);
+                } else {
+                    await sendVirtualHeartbeat();
+                }
             }
 
             await rtdb.ref(`stoves/${currentStoveId}`).update(payload);
@@ -1488,7 +1574,24 @@
 
         async function fastForwardSession(addMins) {
             if (!activeSession) {
-                await startCookingSession();
+                if (document.getElementById("chkKeepEspOnline")?.checked && !virtualEspRunning) {
+                    startVirtualEsp(true);
+                }
+                const currentSliderMins = parseInt(document.getElementById("rngMinutes").value, 10) || 0;
+                activeSession = {
+                    startTimestamp: Date.now(),
+                    minutes: currentSliderMins,
+                    maxTemp: Math.max(155, parseInt(document.getElementById("rngTemp").value, 10) || 0),
+                    maxGas: Math.max(70, parseInt(document.getElementById("rngGas").value, 10) || 0)
+                };
+                if (parseInt(document.getElementById("rngTemp").value, 10) < 60) {
+                    document.getElementById("rngTemp").value = 155;
+                }
+                if (parseInt(document.getElementById("rngGas").value, 10) < 20) {
+                    document.getElementById("rngGas").value = 70;
+                }
+                document.getElementById("chkFlame").checked = true;
+                document.getElementById("chkValve").checked = true;
             }
             activeSession.minutes += addMins;
             document.getElementById("rngMinutes").value = Math.min(360, activeSession.minutes);

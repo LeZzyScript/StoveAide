@@ -37,7 +37,6 @@ object StoveNotificationHelper {
     private var isListening = false
     private var listenerRegistration: ListenerRegistration? = null
     private var rtdbValueListener: ValueEventListener? = null
-    private var rtdbHeartbeatListener: ValueEventListener? = null
     private var activeStoveId: String = ""
     private var lastNotifiedTimestamp = 0L
     private var lastDurationNotifiedTimestamp = 0L
@@ -49,14 +48,9 @@ object StoveNotificationHelper {
     private var lastRecordedGas = -1
     private var hasReceivedInitialSnapshot = false
     private var configuredAlertThresholdMinutes = 60
+    private var muteDurationAlertsForSession = false
 
-    // Real-time ESP32 offline watchdog state
-    private const val OFFLINE_TIMEOUT_SECONDS = 18L
-    private val watchdogHandler = Handler(Looper.getMainLooper())
-    private var watchdogRunnable: Runnable? = null
-    private var lastEsp32HeartbeatEpoch = 0L
-    private var wasEsp32Online = false
-    private var hasNotifiedEsp32Offline = false
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var foregroundAlertListener: ((title: String, message: String, telemetrySummary: String) -> Unit)? = null
 
     fun setForegroundAlertListener(listener: ((title: String, message: String, telemetrySummary: String) -> Unit)?) {
@@ -68,6 +62,12 @@ object StoveNotificationHelper {
         lastDurationNotifiedHours = 0
         lastDurationNotifiedTimestamp = 0L
     }
+
+    fun setMuteDurationAlertsForSession(muted: Boolean) {
+        muteDurationAlertsForSession = muted
+    }
+
+    fun isDurationAlertsMuted(): Boolean = muteDurationAlertsForSession
 
     fun onAppForegrounded() {
         isAppInForeground = true
@@ -161,52 +161,6 @@ object StoveNotificationHelper {
         rtdbValueListener = rtdbListener
         FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId")?.addValueEventListener(rtdbListener)
 
-        // 1b. Listen to ESP32 heartbeat & run watchdog to detect sudden offline/unplug in real time
-        val appCtx = context.applicationContext
-        val hbListener = object : ValueEventListener {
-            override fun onDataChange(snapshot: DataSnapshot) {
-                val hb = (snapshot.value as? Number)?.toLong() ?: 0L
-                lastEsp32HeartbeatEpoch = hb
-                val nowSec = System.currentTimeMillis() / 1000L
-                if (hb > 0L && (nowSec - hb) <= OFFLINE_TIMEOUT_SECONDS) {
-                    wasEsp32Online = true
-                    hasNotifiedEsp32Offline = false
-                }
-            }
-
-            override fun onCancelled(error: DatabaseError) {
-                Log.w(TAG, "RTDB heartbeat listener error: ${error.message}")
-            }
-        }
-        rtdbHeartbeatListener = hbListener
-        FirestoreManager.realtimeDatabase?.getReference("devices/$stoveId/status/lastHeartbeat")
-            ?.addValueEventListener(hbListener)
-
-        watchdogRunnable?.let { watchdogHandler.removeCallbacks(it) }
-        val ticker = object : Runnable {
-            override fun run() {
-                if (!isListening) return
-                val nowSec = System.currentTimeMillis() / 1000L
-                val isStale = lastEsp32HeartbeatEpoch <= 0L || (nowSec - lastEsp32HeartbeatEpoch) > OFFLINE_TIMEOUT_SECONDS
-                if (wasEsp32Online && isStale && !hasNotifiedEsp32Offline) {
-                    hasNotifiedEsp32Offline = true
-                    wasEsp32Online = false
-                    val timeStr = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
-                    val offlineMsg = "StoveAide sensor ($stoveId) disconnected — monitoring paused. Please check power or Wi-Fi."
-                    showSystemNotification(appCtx, "Sensor Disconnected", offlineMsg, openMonitoringSheet = false)
-                    StoveRepository.addNotification(
-                        message = offlineMsg,
-                        dateLabel = "Today",
-                        timeLabel = timeStr,
-                        stoveId = stoveId
-                    )
-                }
-                watchdogHandler.postDelayed(this, 5000L)
-            }
-        }
-        watchdogRunnable = ticker
-        watchdogHandler.postDelayed(ticker, 5000L)
-
         // 2. Listen to Firestore
         val db = FirestoreManager.firestore
         if (db != null) {
@@ -234,16 +188,6 @@ object StoveNotificationHelper {
                 ?.removeEventListener(rtdbValueListener!!)
             rtdbValueListener = null
         }
-        if (rtdbHeartbeatListener != null && activeStoveId.isNotBlank()) {
-            FirestoreManager.realtimeDatabase?.getReference("devices/$activeStoveId/status/lastHeartbeat")
-                ?.removeEventListener(rtdbHeartbeatListener!!)
-            rtdbHeartbeatListener = null
-        }
-        watchdogRunnable?.let { watchdogHandler.removeCallbacks(it) }
-        watchdogRunnable = null
-        lastEsp32HeartbeatEpoch = 0L
-        wasEsp32Online = false
-        hasNotifiedEsp32Offline = false
         activeStoveId = ""
         isListening = false
         lastNotifiedTimestamp = 0L
@@ -253,6 +197,7 @@ object StoveNotificationHelper {
         lastRecordedTemp = -1f
         lastRecordedGas = -1
         hasReceivedInitialSnapshot = false
+        muteDurationAlertsForSession = false
     }
 
     private fun checkForActivitySpikes(context: Context, stoveId: String, data: StoveData) {
@@ -303,9 +248,15 @@ object StoveNotificationHelper {
         // 5. Activity Duration Check:
         // Uses the per-stove assigned alert threshold (saved in RTDB `maxAlertMinutes` / StoveProfile)
         // and repeats every interval (or every hour while app is backgrounded) if stove stays active.
+        // Respects user's "Do not show cooking time alert again" choice for the current session only;
+        // automatically re-enables once the stove turns off. Never mutes heat/gas/flameout alerts above.
         val thresholdMinutes = data.maxAlertMinutes.takeIf { it > 0 } ?: configuredAlertThresholdMinutes
         val isStoveActive = data.lpgValveOpen || data.flameDetected || data.temperatureCelsius > 60f
-        if (data.activeMinutes >= thresholdMinutes && isStoveActive) {
+        if (!isStoveActive && data.activeMinutes == 0) {
+            muteDurationAlertsForSession = false
+            lastDurationNotifiedHours = 0
+            lastDurationNotifiedTimestamp = 0L
+        } else if (!triggerAlert && !muteDurationAlertsForSession && data.activeMinutes >= thresholdMinutes && isStoveActive) {
             val intervalIndex = (data.activeMinutes / thresholdMinutes).coerceAtLeast(1)
             val repeatMillis = (thresholdMinutes.coerceAtMost(60)) * 60_000L
             val timeSinceLastDurationNotif = now - lastDurationNotifiedTimestamp
@@ -343,7 +294,7 @@ object StoveNotificationHelper {
             // If user currently has the app open on ANY tab, slide up "I'm Monitoring" sheet live
             if (isAppInForeground) {
                 val summary = "Temp: ${data.temperatureCelsius.toInt()}°C • Gas: ${data.gasLevelPpm} PPM • Time: ${data.activeMinutes} min"
-                watchdogHandler.post {
+                mainHandler.post {
                     foregroundAlertListener?.invoke("STOVE SAFETY ALERT", alertMessage, summary)
                 }
             }

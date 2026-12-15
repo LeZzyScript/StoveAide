@@ -1227,7 +1227,12 @@ class DashboardFragment : Fragment() {
         val isGasLeak = stove.gasLevelPpm >= 400
         val isFlameout = stove.lpgValveOpen && !stove.flameDetected && stove.activeMinutes > 0
         val isLongerThanUsual = (stove.lpgValveOpen || stove.flameDetected) &&
-            stove.activeMinutes >= (alertGoal * 0.75f).toInt().coerceAtLeast(1)
+            stove.activeMinutes >= (alertGoal * 0.75f).toInt().coerceAtLeast(1) &&
+            !com.example.stoveaide.StoveNotificationHelper.isDurationAlertsMuted()
+
+        if (!stove.lpgValveOpen && !stove.flameDetected && stove.activeMinutes == 0) {
+            com.example.stoveaide.StoveNotificationHelper.setMuteDurationAlertsForSession(false)
+        }
 
         var currentAlertKey = ""
 

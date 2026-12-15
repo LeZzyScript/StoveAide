@@ -88,8 +88,6 @@ class NotificationDetailActivity : AppCompatActivity() {
         binding.tvDetailTime.text = notif.timeLabel
         binding.tvDetailMessage.text = notif.message
 
-        val msgLower = notif.message.lowercase()
-        val isOffline = msgLower.contains("offline") || msgLower.contains("disconnected") || msgLower.contains("unreachable")
         if (notif.monitored) {
             binding.tvDetailMonitoredBadge.visibility = View.VISIBLE
             binding.tvDetailMonitoredBadge.text = if (notif.monitoredAt.isNotBlank()) {
@@ -99,13 +97,11 @@ class NotificationDetailActivity : AppCompatActivity() {
             }
             binding.tvDetailMonitoredBadge.setBackgroundResource(R.drawable.bg_status_badge_online)
             binding.tvDetailMonitoredBadge.setTextColor(ContextCompat.getColor(this, R.color.status_online_text))
-        } else if (!isOffline) {
+        } else {
             binding.tvDetailMonitoredBadge.visibility = View.VISIBLE
             binding.tvDetailMonitoredBadge.text = "Unconfirmed"
             binding.tvDetailMonitoredBadge.setBackgroundResource(R.drawable.bg_status_badge_warning)
             binding.tvDetailMonitoredBadge.setTextColor(ContextCompat.getColor(this, R.color.status_warn_text))
-        } else {
-            binding.tvDetailMonitoredBadge.visibility = View.GONE
         }
     }
 }

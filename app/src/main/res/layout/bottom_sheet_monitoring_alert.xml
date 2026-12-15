@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:background="@drawable/bg_card_white"
+    android:orientation="vertical"
+    android:paddingHorizontal="22dp"
+    android:paddingTop="12dp"
+    android:paddingBottom="26dp">
+
+    <!-- Drag Handle Pill -->
+    <View
+        android:layout_width="42dp"
+        android:layout_height="4dp"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginBottom="18dp"
+        android:background="@color/divider_subtle" />
+
+    <!-- Warning Tag -->
+    <TextView
+        android:id="@+id/tvSheetAlertTag"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:letterSpacing="0.05"
+        android:text="ATTENTION NEEDED"
+        android:textColor="@color/status_dangerous_red"
+        android:textSize="12.5sp"
+        android:textStyle="bold" />
+
+    <!-- Main Heading -->
+    <TextView
+        android:id="@+id/tvSheetTitle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Are you still using your stove?"
+        android:textColor="@color/text_primary"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <!-- Warning Description -->
+    <TextView
+        android:id="@+id/tvSheetMessage"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:lineSpacingExtra="3dp"
+        android:text="Please check your stove and confirm below if you are actively monitoring it."
+        android:textColor="@color/text_secondary"
+        android:textSize="14sp" />
+
+    <!-- Compact Live Telemetry Summary Strip -->
+    <TextView
+        android:id="@+id/tvSheetTelemetry"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="14dp"
+        android:background="@drawable/bg_input_outlined"
+        android:gravity="center"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="10dp"
+        android:text="Temp: -- • Gas: -- • Time: --"
+        android:textColor="@color/text_primary"
+        android:textSize="12.5sp"
+        android:textStyle="bold" />
+
+    <!-- Full-Width "I'm Monitoring" Confirmation Button -->
+    <androidx.appcompat.widget.AppCompatButton
+        android:id="@+id/btnSheetConfirmMonitoring"
+        android:layout_width="match_parent"
+        android:layout_height="50dp"
+        android:layout_marginTop="18dp"
+        android:background="@drawable/bg_pill_black"
+        android:text="@string/monitoring_btn"
+        android:textAllCaps="false"
+        android:textColor="@color/white"
+        android:textSize="15sp"
+        android:textStyle="bold" />
+
+    <!-- Secondary Dismiss Button -->
+    <TextView
+        android:id="@+id/btnSheetDismiss"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="center_horizontal"
+        android:layout_marginTop="12dp"
+        android:clickable="true"
+        android:focusable="true"
+        android:paddingHorizontal="16dp"
+        android:paddingVertical="6dp"
+        android:text="Close for now"
+        android:textColor="@color/text_muted"
+        android:textSize="13sp"
+        android:textStyle="bold" />
+
+</LinearLayout>

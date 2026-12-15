@@ -6,6 +6,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.text.method.HideReturnsTransformationMethod
+import android.text.method.PasswordTransformationMethod
 import android.view.inputmethod.EditorInfo
 import android.view.LayoutInflater
 import android.view.View
@@ -18,6 +20,7 @@ import androidx.fragment.app.Fragment
 import com.example.stoveaide.R
 import com.example.stoveaide.data.FirestoreManager
 import com.example.stoveaide.data.StoveProfileManager
+import com.example.stoveaide.data.StoveRepository
 import com.example.stoveaide.data.UsageLogger
 import com.example.stoveaide.databinding.DialogAddStoveBinding
 import com.example.stoveaide.databinding.DialogLiveActivityDetailBinding
@@ -47,6 +50,10 @@ class DashboardFragment : Fragment() {
     private var lastEsp32HeartbeatEpoch: Long = 0L
     private var lastStoveData: StoveData? = null
     private var isDeviceCurrentlyOnline: Boolean = true
+    private var lastShownAlertSignature: String = ""
+    private var activeAlertTag: String = ""
+    private var activeAlertMessage: String = ""
+    private var activeAlertIsDanger: Boolean = false
 
     private data class LiveSample(
         val timeShort: String,
@@ -104,15 +111,22 @@ class DashboardFragment : Fragment() {
             showManageWifiDialog()
         }
 
-        // Button Listeners
-        binding.btnCheckIn.setOnClickListener {
-            FirestoreManager.checkInStove(activeStoveProfile.deviceId, currentMinutes = 0)
-            Toast.makeText(context, "Timer reset! ${activeStoveProfile.name} confirmed.", Toast.LENGTH_SHORT).show()
-        }
-
-        binding.btnShutOff.setOnClickListener {
-            FirestoreManager.toggleLpgValve(activeStoveProfile.deviceId, openState = false)
-            Toast.makeText(context, "Emergency signal sent to ${activeStoveProfile.name}: LPG Valve Cut Off!", Toast.LENGTH_LONG).show()
+        // Status banner tap -> re-open "I'm Monitoring" slider if an alert is active
+        binding.alertBannerCard.setOnClickListener {
+            if (isDeviceCurrentlyOnline && activeAlertTag.isNotBlank()) {
+                val stove = lastStoveData
+                val summary = if (stove != null) {
+                    "Temp: ${stove.temperatureCelsius.toInt()}°C • Gas: ${stove.gasLevelPpm} PPM • Time: ${stove.activeMinutes} min"
+                } else {
+                    "${activeStoveProfile.name} • ${activeStoveProfile.deviceId}"
+                }
+                (activity as? com.example.stoveaide.views.MainActivity)?.showMonitoringBottomSheet(
+                    alertTag = activeAlertTag,
+                    alertMessage = activeAlertMessage,
+                    telemetrySummary = summary,
+                    isDanger = activeAlertIsDanger
+                )
+            }
         }
 
         binding.cardEsp32Control.setOnClickListener {
@@ -566,6 +580,10 @@ class DashboardFragment : Fragment() {
             openCaptivePortalBrowser()
         }
 
+        dialogBinding.cbShowAddWifiPassword.setOnCheckedChangeListener { _, isChecked ->
+            togglePasswordVisibility(dialogBinding.etAddWifiPassword, isChecked)
+        }
+
         updateWifiModeChips()
 
         dialogBinding.btnCustomTimeUnit.text = "mins ▾"
@@ -882,6 +900,10 @@ class DashboardFragment : Fragment() {
             openCaptivePortalBrowser()
         }
 
+        dialogBinding.cbShowManageWifiPassword.setOnCheckedChangeListener { _, isChecked ->
+            togglePasswordVisibility(dialogBinding.etManageWifiPassword, isChecked)
+        }
+
         dialogBinding.btnCloseManageWifi.setOnClickListener { dialog.dismiss() }
 
         dialogBinding.btnSaveNewWifi.setOnClickListener {
@@ -1151,6 +1173,19 @@ class DashboardFragment : Fragment() {
         binding.tvAlertTag.text = "SENSOR DISCONNECTED"
         binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.status_dangerous_red))
         binding.tvAlertDesc.text = "${activeStoveProfile.name} (${activeStoveProfile.deviceId}) is disconnected — monitoring paused. Check power or Wi-Fi."
+        activeAlertTag = ""
+        activeAlertMessage = ""
+        lastShownAlertSignature = ""
+    }
+
+    private fun togglePasswordVisibility(editText: android.widget.EditText, show: Boolean) {
+        val selection = editText.selectionEnd.coerceAtLeast(0)
+        editText.transformationMethod = if (show) {
+            HideReturnsTransformationMethod.getInstance()
+        } else {
+            PasswordTransformationMethod.getInstance()
+        }
+        editText.setSelection(selection.coerceAtMost(editText.text?.length ?: 0))
     }
 
     private fun renderLiveStoveUi(stove: StoveData) {
@@ -1188,45 +1223,93 @@ class DashboardFragment : Fragment() {
 
         val ctx = context ?: return
         val alertLimitLabel = StoveProfileManager.formatDurationLabel(alertGoal)
+        val isHighHeat = stove.temperatureCelsius >= 250f
+        val isGasLeak = stove.gasLevelPpm >= 400
+        val isFlameout = stove.lpgValveOpen && !stove.flameDetected && stove.activeMinutes > 0
+        val isLongerThanUsual = (stove.lpgValveOpen || stove.flameDetected) &&
+            stove.activeMinutes >= (alertGoal * 0.75f).toInt().coerceAtLeast(1)
+
+        var currentAlertKey = ""
+
         when {
-            stove.gasLevelPpm >= 400 -> {
-                binding.tvAlertTag.text = "DANGER: GAS LEAK"
+            isGasLeak -> {
+                currentAlertKey = "GAS_LEAK"
+                activeAlertTag = "DANGER: GAS LEAK"
+                activeAlertMessage = "High gas levels detected (${stove.gasLevelPpm} PPM). Please check your stove and ventilation."
+                activeAlertIsDanger = true
+                binding.tvAlertTag.text = activeAlertTag
                 binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.status_dangerous_red))
-                binding.tvAlertDesc.text = "High gas levels detected (${stove.gasLevelPpm} PPM). Please turn off your stove and check ventilation."
+                binding.tvAlertDesc.text = "$activeAlertMessage Tap here to open Check-In."
             }
-            stove.temperatureCelsius >= 250f -> {
-                binding.tvAlertTag.text = "ATTENTION NEEDED: HIGH HEAT"
+            isHighHeat -> {
+                currentAlertKey = "HIGH_HEAT"
+                activeAlertTag = "ATTENTION NEEDED: HIGH HEAT"
+                activeAlertMessage = "High temperature spike detected (${stove.temperatureCelsius.toInt()}°C). Please check your burner."
+                activeAlertIsDanger = true
+                binding.tvAlertTag.text = activeAlertTag
                 binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.status_dangerous_red))
-                binding.tvAlertDesc.text = "High temperature spike detected (${stove.temperatureCelsius.toInt()}°C). Please check your burner."
+                binding.tvAlertDesc.text = "$activeAlertMessage Tap here to open Check-In."
             }
-            stove.lpgValveOpen && !stove.flameDetected && stove.activeMinutes > 0 -> {
-                binding.tvAlertTag.text = "FLAMEOUT DETECTED"
+            isFlameout -> {
+                currentAlertKey = "FLAMEOUT"
+                activeAlertTag = "FLAMEOUT DETECTED"
+                activeAlertMessage = "Gas valve is open but no flame is detected. Gas may be escaping — check your stove immediately."
+                activeAlertIsDanger = true
+                binding.tvAlertTag.text = activeAlertTag
                 binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.status_dangerous_red))
-                binding.tvAlertDesc.text = "Gas valve is open but no flame is detected. Gas may be escaping — check your stove immediately."
+                binding.tvAlertDesc.text = "$activeAlertMessage Tap here to open Check-In."
+            }
+            isLongerThanUsual -> {
+                currentAlertKey = "LONGER_THAN_USUAL"
+                activeAlertTag = "LONGER THAN USUAL"
+                activeAlertMessage = "The stove has been on ${stove.activeMinutes} min (alert limit: $alertLimitLabel). Confirm below if you are still actively cooking."
+                activeAlertIsDanger = false
+                binding.tvAlertTag.text = activeAlertTag
+                binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.brand_terracotta))
+                binding.tvAlertDesc.text = "$activeAlertMessage Tap here to confirm monitoring."
             }
             (stove.lpgValveOpen || stove.flameDetected) && stove.activeMinutes > 0 -> {
-                val nearLimit = stove.activeMinutes >= (alertGoal * 0.75f).toInt().coerceAtLeast(1)
-                binding.tvAlertTag.text = if (nearLimit) "ATTENTION NEEDED" else "STOVE ACTIVE"
-                binding.tvAlertTag.setTextColor(
-                    ContextCompat.getColor(ctx, if (nearLimit) R.color.brand_terracotta else R.color.brand_teal)
-                )
-                binding.tvAlertDesc.text = "The stove has been on ${stove.activeMinutes} min. Tap \"I'm Monitoring\" to reset the timer (alert limit: $alertLimitLabel)."
+                activeAlertTag = ""
+                activeAlertMessage = ""
+                binding.tvAlertTag.text = "STOVE ACTIVE"
+                binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.brand_teal))
+                binding.tvAlertDesc.text = "Cooking in progress (${stove.activeMinutes} min). Alert limit is set to $alertLimitLabel."
             }
             stove.lpgValveOpen -> {
+                activeAlertTag = ""
+                activeAlertMessage = ""
                 binding.tvAlertTag.text = "STOVE READY"
                 binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.brand_teal))
                 binding.tvAlertDesc.text = "Gas valve is OPEN and ready for cooking."
             }
             stove.temperatureCelsius > 40f || stove.flameDetected -> {
+                activeAlertTag = ""
+                activeAlertMessage = ""
                 binding.tvAlertTag.text = "STOVE COOLING"
                 binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.brand_terracotta))
                 binding.tvAlertDesc.text = "Burner is cooling down (${stove.temperatureCelsius.toInt()}°C). StoveAide is still monitoring."
             }
             else -> {
+                activeAlertTag = ""
+                activeAlertMessage = ""
                 binding.tvAlertTag.text = "STOVE OFF • MONITORING"
                 binding.tvAlertTag.setTextColor(ContextCompat.getColor(ctx, R.color.brand_teal))
                 binding.tvAlertDesc.text = "All sensors are normal and actively monitoring. Alert limit is set to $alertLimitLabel."
             }
+        }
+
+        // Auto-slide up the "I'm Monitoring" BottomSheet when a new warning condition triggers
+        if (currentAlertKey.isNotEmpty() && currentAlertKey != lastShownAlertSignature) {
+            lastShownAlertSignature = currentAlertKey
+            val summary = "Temp: ${stove.temperatureCelsius.toInt()}°C • Gas: ${stove.gasLevelPpm} PPM • Time: ${stove.activeMinutes} min"
+            (activity as? com.example.stoveaide.views.MainActivity)?.showMonitoringBottomSheet(
+                alertTag = activeAlertTag,
+                alertMessage = activeAlertMessage,
+                telemetrySummary = summary,
+                isDanger = activeAlertIsDanger
+            )
+        } else if (currentAlertKey.isEmpty()) {
+            lastShownAlertSignature = ""
         }
     }
 

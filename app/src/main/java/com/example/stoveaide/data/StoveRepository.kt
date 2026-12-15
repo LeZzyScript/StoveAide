@@ -5,21 +5,51 @@ import com.example.stoveaide.models.NotificationItem
 import com.example.stoveaide.models.StoveUsageLog
 import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.DatabaseReference
 import com.google.firebase.database.ValueEventListener
-import com.google.firebase.firestore.Query
 
+/**
+ * Per-user Firebase RTDB repository for Stove Usage Calendar logs and Notifications.
+ * Stores each account's data under `users/{uid}/stoves/{stoveId}/...` so newly registered
+ * accounts always start completely clean with zero leakage from other accounts or web demos.
+ */
 object StoveRepository {
     private const val TAG = "StoveRepository"
     const val DEFAULT_STOVE_ID = "STOVE-PH-8842"
 
     private val rtdbUsageLogs = mutableMapOf<String, StoveUsageLog>()
-    private val firestoreUsageLogs = mutableMapOf<String, StoveUsageLog>()
-
     private val rtdbNotifications = mutableMapOf<String, NotificationItem>()
-    private val firestoreNotifications = mutableMapOf<String, NotificationItem>()
 
-    private val userNotifications = mutableMapOf<String, NotificationItem>()
-    private val topLevelNotifications = mutableMapOf<String, NotificationItem>()
+    private var activeUsageLogsRef: DatabaseReference? = null
+    private var activeUsageLogsListener: ValueEventListener? = null
+
+    private var activeNotifsRef: DatabaseReference? = null
+    private var activeNotifsListener: ValueEventListener? = null
+
+    private fun userScopedBasePath(stoveId: String): String {
+        val uid = FirestoreManager.auth?.currentUser?.uid
+        return if (!uid.isNullOrBlank()) {
+            "users/$uid/stoves/$stoveId"
+        } else {
+            "stoves/$stoveId"
+        }
+    }
+
+    /**
+     * Clears in-memory caches and detaches active listeners (call on logout / account switch).
+     */
+    fun clearSessionCache() {
+        activeUsageLogsListener?.let { activeUsageLogsRef?.removeEventListener(it) }
+        activeUsageLogsListener = null
+        activeUsageLogsRef = null
+
+        activeNotifsListener?.let { activeNotifsRef?.removeEventListener(it) }
+        activeNotifsListener = null
+        activeNotifsRef = null
+
+        rtdbUsageLogs.clear()
+        rtdbNotifications.clear()
+    }
 
     fun listenToUsageLogs(callback: (List<StoveUsageLog>) -> Unit) {
         listenToUsageLogs(DEFAULT_STOVE_ID, callback)
@@ -29,72 +59,35 @@ object StoveRepository {
         stoveId: String = DEFAULT_STOVE_ID,
         onUpdate: (List<StoveUsageLog>) -> Unit
     ) {
-        fun emitMergedLogs() {
-            val merged = (firestoreUsageLogs + rtdbUsageLogs).values.toList()
-                .sortedByDescending { it.timestamp }
-            onUpdate(merged)
+        activeUsageLogsListener?.let { activeUsageLogsRef?.removeEventListener(it) }
+        rtdbUsageLogs.clear()
+
+        val basePath = userScopedBasePath(stoveId)
+        val ref = FirestoreManager.realtimeDatabase?.getReference("$basePath/usage_logs")
+        if (ref == null) {
+            onUpdate(emptyList())
+            return
         }
 
-        // 1. Listen to Realtime Database (instant sync from Web Demo and ESP32)
-        FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/usage_logs")
-            ?.addValueEventListener(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    rtdbUsageLogs.clear()
-                    for (child in snapshot.children) {
-                        val log = parseUsageLogFromRtdb(child)
-                        if (log.id.isNotBlank()) {
-                            rtdbUsageLogs[log.id] = log
-                        }
-                    }
-                    emitMergedLogs()
-                }
-
-                override fun onCancelled(error: DatabaseError) {
-                    Log.w(TAG, "RTDB listenToUsageLogs error: ${error.message}")
-                }
-            })
-
-        // 2. Listen to Firestore stoves/{stoveId}/usage_logs
-        val db = FirestoreManager.firestore
-        if (db != null) {
-            db.collection("stoves").document(stoveId).collection("usage_logs")
-                .orderBy("timestamp", Query.Direction.DESCENDING)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        Log.w(TAG, "Firestore listenToUsageLogs (usage_logs) error: ${error.message}")
-                        return@addSnapshotListener
-                    }
-
-                    if (snapshot != null) {
-                        for (doc in snapshot.documents) {
-                            val log = doc.toObject(StoveUsageLog::class.java)
-                            if (log != null && log.id.isNotBlank()) {
-                                firestoreUsageLogs[log.id] = log
-                            }
-                        }
-                        emitMergedLogs()
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                rtdbUsageLogs.clear()
+                for (child in snapshot.children) {
+                    val log = parseUsageLogFromRtdb(child)
+                    if (log.id.isNotBlank()) {
+                        rtdbUsageLogs[log.id] = log
                     }
                 }
+                onUpdate(rtdbUsageLogs.values.sortedByDescending { it.timestamp })
+            }
 
-            // Also listen to stoves/{stoveId}/usageLogs (camelCase collection alias)
-            db.collection("stoves").document(stoveId).collection("usageLogs")
-                .orderBy("timestamp", Query.Direction.DESCENDING)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        return@addSnapshotListener
-                    }
-
-                    if (snapshot != null) {
-                        for (doc in snapshot.documents) {
-                            val log = doc.toObject(StoveUsageLog::class.java)
-                            if (log != null && log.id.isNotBlank()) {
-                                firestoreUsageLogs[log.id] = log
-                            }
-                        }
-                        emitMergedLogs()
-                    }
-                }
+            override fun onCancelled(error: DatabaseError) {
+                Log.w(TAG, "RTDB listenToUsageLogs error: ${error.message}")
+            }
         }
+        activeUsageLogsRef = ref
+        activeUsageLogsListener = listener
+        ref.addValueEventListener(listener)
     }
 
     fun listenToNotifications(callback: (List<NotificationItem>) -> Unit) {
@@ -105,87 +98,35 @@ object StoveRepository {
         stoveId: String = DEFAULT_STOVE_ID,
         onUpdate: (List<NotificationItem>) -> Unit
     ) {
-        fun emitMergedNotifications() {
-            val merged = (firestoreNotifications + rtdbNotifications + userNotifications + topLevelNotifications)
-                .values.toList()
-                .sortedByDescending { it.timestamp }
-            onUpdate(merged)
+        activeNotifsListener?.let { activeNotifsRef?.removeEventListener(it) }
+        rtdbNotifications.clear()
+
+        val basePath = userScopedBasePath(stoveId)
+        val ref = FirestoreManager.realtimeDatabase?.getReference("$basePath/notifications")
+        if (ref == null) {
+            onUpdate(emptyList())
+            return
         }
 
-        // 1. Listen to Realtime Database (instant sync from Web Demo and ESP32)
-        FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/notifications")
-            ?.addValueEventListener(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    rtdbNotifications.clear()
-                    for (child in snapshot.children) {
-                        val notif = parseNotificationFromRtdb(child)
-                        if (notif.id.isNotBlank()) {
-                            rtdbNotifications[notif.id] = notif
-                        }
-                    }
-                    emitMergedNotifications()
-                }
-
-                override fun onCancelled(error: DatabaseError) {
-                    Log.w(TAG, "RTDB listenToNotifications error: ${error.message}")
-                }
-            })
-
-        val db = FirestoreManager.firestore
-        if (db != null) {
-            // 2. Listen to Firestore stoves/{stoveId}/notifications
-            db.collection("stoves").document(stoveId).collection("notifications")
-                .orderBy("timestamp", Query.Direction.DESCENDING)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        Log.w(TAG, "Firestore listenToNotifications error: ${error.message}")
-                        return@addSnapshotListener
-                    }
-
-                    if (snapshot != null) {
-                        for (doc in snapshot.documents) {
-                            val notif = doc.toObject(NotificationItem::class.java)
-                            if (notif != null && notif.id.isNotBlank()) {
-                                firestoreNotifications[notif.id] = notif
-                            }
-                        }
-                        emitMergedNotifications()
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                rtdbNotifications.clear()
+                for (child in snapshot.children) {
+                    val notif = parseNotificationFromRtdb(child)
+                    if (notif.id.isNotBlank()) {
+                        rtdbNotifications[notif.id] = notif
                     }
                 }
-
-            // 3. Listen to users/{uid}/notifications if user is logged in
-            val currentUid = FirestoreManager.auth?.currentUser?.uid
-            if (!currentUid.isNullOrBlank()) {
-                db.collection("users").document(currentUid).collection("notifications")
-                    .orderBy("timestamp", Query.Direction.DESCENDING)
-                    .addSnapshotListener { snapshot, error ->
-                        if (error == null && snapshot != null) {
-                            for (doc in snapshot.documents) {
-                                val notif = doc.toObject(NotificationItem::class.java)
-                                if (notif != null && notif.id.isNotBlank()) {
-                                    userNotifications[notif.id] = notif
-                                }
-                            }
-                            emitMergedNotifications()
-                        }
-                    }
+                onUpdate(rtdbNotifications.values.sortedByDescending { it.timestamp })
             }
 
-            // 4. Also listen to top-level notifications collection
-            db.collection("notifications")
-                .orderBy("timestamp", Query.Direction.DESCENDING)
-                .addSnapshotListener { snapshot, error ->
-                    if (error == null && snapshot != null) {
-                        for (doc in snapshot.documents) {
-                            val notif = doc.toObject(NotificationItem::class.java)
-                            if (notif != null && notif.id.isNotBlank()) {
-                                topLevelNotifications[notif.id] = notif
-                            }
-                        }
-                        emitMergedNotifications()
-                    }
-                }
+            override fun onCancelled(error: DatabaseError) {
+                Log.w(TAG, "RTDB listenToNotifications error: ${error.message}")
+            }
         }
+        activeNotifsRef = ref
+        activeNotifsListener = listener
+        ref.addValueEventListener(listener)
     }
 
     fun addNotification(
@@ -206,8 +147,8 @@ object StoveRepository {
             timestamp = System.currentTimeMillis()
         )
 
-        // Write to Realtime Database (primary)
-        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/notifications/${notif.id}")
+        val basePath = userScopedBasePath(stoveId)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("$basePath/notifications/${notif.id}")
         if (rtdbRef != null) {
             rtdbRef.setValue(notif)
                 .addOnSuccessListener { onComplete(true) }
@@ -215,10 +156,6 @@ object StoveRepository {
         } else {
             onComplete(false)
         }
-
-        // Best-effort mirror to Firestore
-        FirestoreManager.firestore?.collection("stoves")?.document(stoveId)
-            ?.collection("notifications")?.document(notif.id)?.set(notif)
     }
 
     fun deleteUsageLog(
@@ -226,8 +163,9 @@ object StoveRepository {
         stoveId: String = DEFAULT_STOVE_ID,
         onComplete: (Boolean) -> Unit = {}
     ) {
-        // Delete from Realtime Database (primary)
-        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/usage_logs/$logId")
+        rtdbUsageLogs.remove(logId)
+        val basePath = userScopedBasePath(stoveId)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("$basePath/usage_logs/$logId")
         if (rtdbRef != null) {
             rtdbRef.removeValue()
                 .addOnSuccessListener { onComplete(true) }
@@ -235,10 +173,6 @@ object StoveRepository {
         } else {
             onComplete(false)
         }
-
-        // Best-effort mirror to Firestore
-        FirestoreManager.firestore?.collection("stoves")?.document(stoveId)
-            ?.collection("usage_logs")?.document(logId)?.delete()
     }
 
     fun deleteNotification(
@@ -246,8 +180,9 @@ object StoveRepository {
         stoveId: String = DEFAULT_STOVE_ID,
         onComplete: (Boolean) -> Unit = {}
     ) {
-        // Delete from Realtime Database (primary)
-        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/notifications/$notifId")
+        rtdbNotifications.remove(notifId)
+        val basePath = userScopedBasePath(stoveId)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("$basePath/notifications/$notifId")
         if (rtdbRef != null) {
             rtdbRef.removeValue()
                 .addOnSuccessListener { onComplete(true) }
@@ -255,10 +190,6 @@ object StoveRepository {
         } else {
             onComplete(false)
         }
-
-        // Best-effort mirror to Firestore
-        FirestoreManager.firestore?.collection("stoves")?.document(stoveId)
-            ?.collection("notifications")?.document(notifId)?.delete()
     }
 
     fun deleteUsageLogsBatch(
@@ -270,12 +201,10 @@ object StoveRepository {
             onComplete(true)
             return
         }
-        logIds.forEach {
-            rtdbUsageLogs.remove(it)
-            firestoreUsageLogs.remove(it)
-        }
+        logIds.forEach { rtdbUsageLogs.remove(it) }
         val deletions = logIds.associateWith<String, Any?> { null }
-        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/usage_logs")
+        val basePath = userScopedBasePath(stoveId)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("$basePath/usage_logs")
         if (rtdbRef != null) {
             rtdbRef.updateChildren(deletions)
                 .addOnSuccessListener { onComplete(true) }
@@ -283,11 +212,44 @@ object StoveRepository {
         } else {
             onComplete(false)
         }
-        val db = FirestoreManager.firestore
-        if (db != null) {
-            logIds.forEach { id ->
-                db.collection("stoves").document(stoveId).collection("usage_logs").document(id).delete()
+    }
+
+    fun markLatestAlertsAsMonitored(
+        stoveId: String = DEFAULT_STOVE_ID,
+        onComplete: (Int) -> Unit = {}
+    ) {
+        val basePath = userScopedBasePath(stoveId)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("$basePath/notifications")
+        if (rtdbRef == null) {
+            onComplete(0)
+            return
+        }
+        val monitoredTime = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
+            .format(java.util.Date())
+
+        rtdbRef.get().addOnSuccessListener { snapshot ->
+            val updates = mutableMapOf<String, Any>()
+            var updatedCount = 0
+            for (child in snapshot.children) {
+                val id = child.key ?: continue
+                val alreadyMonitored = child.child("monitored").getValue(Boolean::class.java) ?: false
+                val msg = (child.child("message").getValue(String::class.java) ?: "").lowercase()
+                val isOfflineNotice = msg.contains("offline") || msg.contains("disconnected") || msg.contains("unreachable")
+                if (!alreadyMonitored && !isOfflineNotice) {
+                    updates["$id/monitored"] = true
+                    updates["$id/monitoredAt"] = monitoredTime
+                    updatedCount++
+                }
             }
+            if (updates.isNotEmpty()) {
+                rtdbRef.updateChildren(updates)
+                    .addOnSuccessListener { onComplete(updatedCount) }
+                    .addOnFailureListener { onComplete(0) }
+            } else {
+                onComplete(0)
+            }
+        }.addOnFailureListener {
+            onComplete(0)
         }
     }
 
@@ -300,14 +262,10 @@ object StoveRepository {
             onComplete(true)
             return
         }
-        notifIds.forEach {
-            rtdbNotifications.remove(it)
-            firestoreNotifications.remove(it)
-            userNotifications.remove(it)
-            topLevelNotifications.remove(it)
-        }
+        notifIds.forEach { rtdbNotifications.remove(it) }
         val deletions = notifIds.associateWith<String, Any?> { null }
-        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/notifications")
+        val basePath = userScopedBasePath(stoveId)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("$basePath/notifications")
         if (rtdbRef != null) {
             rtdbRef.updateChildren(deletions)
                 .addOnSuccessListener { onComplete(true) }
@@ -315,21 +273,15 @@ object StoveRepository {
         } else {
             onComplete(false)
         }
-        val db = FirestoreManager.firestore
-        if (db != null) {
-            notifIds.forEach { id ->
-                db.collection("stoves").document(stoveId).collection("notifications").document(id).delete()
-            }
-        }
     }
 
     fun addUsageLog(
         log: StoveUsageLog,
         onComplete: (Boolean) -> Unit = {}
     ) {
-        val stoveId = log.stoveId ?: DEFAULT_STOVE_ID
-        // Write to Realtime Database (primary)
-        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/usage_logs/${log.id}")
+        val stoveId = log.stoveId.ifBlank { DEFAULT_STOVE_ID }
+        val basePath = userScopedBasePath(stoveId)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("$basePath/usage_logs/${log.id}")
         if (rtdbRef != null) {
             rtdbRef.setValue(log)
                 .addOnSuccessListener { onComplete(true) }
@@ -337,10 +289,6 @@ object StoveRepository {
         } else {
             onComplete(false)
         }
-
-        // Best-effort mirror to Firestore
-        FirestoreManager.firestore?.collection("stoves")?.document(stoveId)
-            ?.collection("usage_logs")?.document(log.id)?.set(log)
     }
 
     private fun parseUsageLogFromRtdb(child: DataSnapshot): StoveUsageLog {
@@ -386,6 +334,8 @@ object StoveRepository {
         val timeLabel = child.child("timeLabel").getValue(String::class.java) ?: "Now"
         val message = child.child("message").getValue(String::class.java) ?: ""
         val timestamp = (child.child("timestamp").value as? Number)?.toLong() ?: System.currentTimeMillis()
+        val monitored = child.child("monitored").getValue(Boolean::class.java) ?: false
+        val monitoredAt = child.child("monitoredAt").getValue(String::class.java) ?: ""
 
         return NotificationItem(
             id = id,
@@ -393,7 +343,9 @@ object StoveRepository {
             fullDate = fullDate,
             timeLabel = timeLabel,
             message = message,
-            timestamp = timestamp
+            timestamp = timestamp,
+            monitored = monitored,
+            monitoredAt = monitoredAt
         )
     }
 }

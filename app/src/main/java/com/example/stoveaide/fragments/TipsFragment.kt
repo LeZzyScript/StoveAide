@@ -294,6 +294,28 @@ class TipsFragment : Fragment() {
         itemBinding.tvNotifType.setTextColor(ContextCompat.getColor(requireContext(), type.colorRes))
         itemBinding.tvNotifMessage.text = notif.message
 
+        if (notif.monitored) {
+            itemBinding.tvMonitoredStatus.visibility = View.VISIBLE
+            itemBinding.tvMonitoredStatus.text = if (notif.monitoredAt.isNotBlank()) {
+                "✓ Monitored • ${notif.monitoredAt}"
+            } else {
+                "✓ Monitored"
+            }
+            itemBinding.tvMonitoredStatus.setBackgroundResource(R.drawable.bg_status_badge_online)
+            itemBinding.tvMonitoredStatus.setTextColor(
+                ContextCompat.getColor(requireContext(), R.color.status_online_text)
+            )
+        } else if (type != NotificationType.OFFLINE) {
+            itemBinding.tvMonitoredStatus.visibility = View.VISIBLE
+            itemBinding.tvMonitoredStatus.text = "Unconfirmed"
+            itemBinding.tvMonitoredStatus.setBackgroundResource(R.drawable.bg_status_badge_warning)
+            itemBinding.tvMonitoredStatus.setTextColor(
+                ContextCompat.getColor(requireContext(), R.color.status_warn_text)
+            )
+        } else {
+            itemBinding.tvMonitoredStatus.visibility = View.GONE
+        }
+
         itemBinding.cbSelect.visibility = if (isSelectionMode) View.VISIBLE else View.GONE
         itemBinding.cbSelect.isChecked = isSelected
         itemBinding.root.alpha = if (isSelectionMode && isSelected) 0.92f else 1f

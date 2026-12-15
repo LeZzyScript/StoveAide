@@ -8,5 +8,7 @@ data class NotificationItem(
     val fullDate: String = "",
     val timeLabel: String = "7:32 AM",
     val message: String = "",
-    val timestamp: Long = System.currentTimeMillis()
+    val timestamp: Long = System.currentTimeMillis(),
+    val monitored: Boolean = false,
+    val monitoredAt: String = ""
 ) : Serializable

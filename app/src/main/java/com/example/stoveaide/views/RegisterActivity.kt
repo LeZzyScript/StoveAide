@@ -7,6 +7,8 @@ import android.os.Looper
 import android.text.Editable
 import android.text.Html
 import android.text.TextWatcher
+import android.text.method.HideReturnsTransformationMethod
+import android.text.method.PasswordTransformationMethod
 import android.util.Patterns
 import android.view.View
 import android.widget.EditText
@@ -51,9 +53,26 @@ class RegisterActivity : AppCompatActivity() {
         clearErrorOnType(binding.etPassword, binding.tvPasswordError)
         clearErrorOnType(binding.etConfirmPassword, binding.tvConfirmPasswordError)
 
+        binding.cbShowPassword.setOnCheckedChangeListener { _, isChecked ->
+            togglePasswordVisibility(binding.etPassword, isChecked)
+        }
+        binding.cbShowConfirmPassword.setOnCheckedChangeListener { _, isChecked ->
+            togglePasswordVisibility(binding.etConfirmPassword, isChecked)
+        }
+
         binding.btnSubmitRegister.setOnClickListener {
             initiateRegistration()
         }
+    }
+
+    private fun togglePasswordVisibility(input: EditText, show: Boolean) {
+        val pos = input.selectionEnd.coerceAtLeast(0)
+        input.transformationMethod = if (show) {
+            HideReturnsTransformationMethod.getInstance()
+        } else {
+            PasswordTransformationMethod.getInstance()
+        }
+        input.setSelection(pos.coerceAtMost(input.text?.length ?: 0))
     }
 
     private fun clearErrorOnType(input: EditText, errorView: TextView) {

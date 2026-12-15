@@ -53,16 +53,37 @@
                 android:textSize="12sp" />
         </RelativeLayout>
 
-        <!-- Type Tag -->
-        <TextView
-            android:id="@+id/tvNotifType"
-            android:layout_width="wrap_content"
+        <!-- Type Tag + Monitored Status Pill -->
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Safety Alert"
-            android:textColor="@color/brand_terracotta"
-            android:textSize="11sp"
-            android:textStyle="bold" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:id="@+id/tvNotifType"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Safety Alert"
+                android:textColor="@color/brand_terracotta"
+                android:textSize="11sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMonitoredStatus"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_status_badge_online"
+                android:paddingHorizontal="8dp"
+                android:paddingVertical="2dp"
+                android:text="✓ Monitored"
+                android:textColor="@color/status_online_text"
+                android:textSize="10.5sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <!-- Bottom Row: Message -->
         <TextView

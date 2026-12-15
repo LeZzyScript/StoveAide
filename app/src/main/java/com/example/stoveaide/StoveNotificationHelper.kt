@@ -43,4 +43,8 @@ object StoveNotificationHelper {
     fun setAlertThresholdMinutes(minutes: Int) {
         com.example.stoveaide.utils.StoveNotificationHelper.setAlertThresholdMinutes(minutes)
     }
+
+    fun setForegroundAlertListener(listener: ((title: String, message: String, telemetrySummary: String) -> Unit)?) {
+        com.example.stoveaide.utils.StoveNotificationHelper.setForegroundAlertListener(listener)
+    }
 }

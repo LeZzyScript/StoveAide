@@ -2,29 +2,36 @@ package com.example.stoveaide.views
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.widget.ImageView
+import android.widget.Toast
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import com.example.stoveaide.R
+import com.example.stoveaide.StoveNotificationHelper
 import com.example.stoveaide.data.FirestoreManager
+import com.example.stoveaide.data.StoveProfileManager
+import com.example.stoveaide.data.StoveRepository
 import com.example.stoveaide.databinding.ActivityMainBinding
+import com.example.stoveaide.databinding.BottomSheetMonitoringAlertBinding
 import com.example.stoveaide.fragments.DashboardFragment
 import com.example.stoveaide.fragments.HistoryFragment
 import com.example.stoveaide.fragments.ProfileFragment
 import com.example.stoveaide.fragments.TipsFragment
-import com.example.stoveaide.StoveNotificationHelper
-import com.example.stoveaide.data.StoveRepository
-import com.google.firebase.messaging.FirebaseMessaging
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.messaging.FirebaseMessaging
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private var activeMonitoringSheet: BottomSheetDialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -83,6 +90,93 @@ class MainActivity : AppCompatActivity() {
         binding.tabHistory.setOnClickListener { loadFragment(HistoryFragment(), 1) }
         binding.tabTips.setOnClickListener { loadFragment(TipsFragment(), 2) }
         binding.tabProfile.setOnClickListener { loadFragment(ProfileFragment(), 3) }
+
+        // If launched by tapping a safety warning notification, slide up "I'm Monitoring" sheet
+        handleNotificationIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        if (intent == null) return
+        val shouldOpenSheet = intent.getBooleanExtra(
+            com.example.stoveaide.utils.StoveNotificationHelper.EXTRA_OPEN_MONITORING_SHEET,
+            false
+        )
+        if (!shouldOpenSheet) return
+
+        val alertTitle = intent.getStringExtra(
+            com.example.stoveaide.utils.StoveNotificationHelper.EXTRA_ALERT_TITLE
+        )?.ifBlank { null } ?: "STOVE SAFETY ALERT"
+        val alertMessage = intent.getStringExtra(
+            com.example.stoveaide.utils.StoveNotificationHelper.EXTRA_ALERT_MESSAGE
+        )?.ifBlank { null } ?: "Please check your stove and tap I'm Monitoring if you are still actively cooking."
+
+        // Clear extra so it does not re-open unexpectedly
+        intent.removeExtra(com.example.stoveaide.utils.StoveNotificationHelper.EXTRA_OPEN_MONITORING_SHEET)
+
+        // Ensure Dashboard is visible underneath and slide up the Monitoring BottomSheet
+        loadFragment(DashboardFragment(), 0)
+        val activeStove = StoveProfileManager.getActiveProfile(this)
+        binding.root.post {
+            showMonitoringBottomSheet(
+                alertTag = alertTitle.uppercase(),
+                alertMessage = alertMessage,
+                telemetrySummary = "${activeStove.name} • ${activeStove.deviceId}",
+                isDanger = true
+            )
+        }
+    }
+
+    fun showMonitoringBottomSheet(
+        alertTag: String,
+        alertMessage: String,
+        telemetrySummary: String,
+        isDanger: Boolean = true
+    ) {
+        if (isFinishing || isDestroyed) return
+        if (activeMonitoringSheet?.isShowing == true) return
+
+        val sheet = BottomSheetDialog(this)
+        val sheetBinding = BottomSheetMonitoringAlertBinding.inflate(layoutInflater)
+        sheet.setContentView(sheetBinding.root)
+
+        sheetBinding.tvSheetAlertTag.text = alertTag
+        sheetBinding.tvSheetAlertTag.setTextColor(
+            ContextCompat.getColor(
+                this,
+                if (isDanger) R.color.status_dangerous_red else R.color.brand_terracotta
+            )
+        )
+        sheetBinding.tvSheetMessage.text = alertMessage
+        sheetBinding.tvSheetTelemetry.text = telemetrySummary
+
+        sheetBinding.btnSheetConfirmMonitoring.setOnClickListener {
+            val activeStove = StoveProfileManager.getActiveProfile(this)
+            FirestoreManager.checkInStove(activeStove.deviceId, currentMinutes = 0)
+            StoveRepository.markLatestAlertsAsMonitored(activeStove.deviceId)
+            Toast.makeText(
+                this,
+                "Confirmed monitored! ${activeStove.name} timer reset.",
+                Toast.LENGTH_SHORT
+            ).show()
+            sheet.dismiss()
+        }
+
+        sheetBinding.btnSheetDismiss.setOnClickListener {
+            sheet.dismiss()
+        }
+
+        sheet.setOnDismissListener {
+            activeMonitoringSheet = null
+        }
+
+        activeMonitoringSheet = sheet
+        sheet.show()
     }
 
     private fun requestNotificationPermission() {
@@ -128,10 +222,19 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         StoveNotificationHelper.onAppForegrounded()
+        StoveNotificationHelper.setForegroundAlertListener { title, message, summary ->
+            showMonitoringBottomSheet(
+                alertTag = title,
+                alertMessage = message,
+                telemetrySummary = summary,
+                isDanger = true
+            )
+        }
     }
 
     override fun onPause() {
         super.onPause()
+        StoveNotificationHelper.setForegroundAlertListener(null)
         StoveNotificationHelper.onAppBackgrounded()
     }
 }

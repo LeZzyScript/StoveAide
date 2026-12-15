@@ -27,6 +27,9 @@ import java.util.Locale
 object StoveNotificationHelper {
 
     const val CHANNEL_ID = "stove_safety_alerts_channel"
+    const val EXTRA_OPEN_MONITORING_SHEET = "extra_open_monitoring_sheet"
+    const val EXTRA_ALERT_TITLE = "extra_alert_title"
+    const val EXTRA_ALERT_MESSAGE = "extra_alert_message"
     private const val CHANNEL_NAME = "Stove Safety Alerts"
     private const val NOTIFICATION_ID = 1001
     private const val TAG = "StoveNotificationHelper"
@@ -54,6 +57,11 @@ object StoveNotificationHelper {
     private var lastEsp32HeartbeatEpoch = 0L
     private var wasEsp32Online = false
     private var hasNotifiedEsp32Offline = false
+    private var foregroundAlertListener: ((title: String, message: String, telemetrySummary: String) -> Unit)? = null
+
+    fun setForegroundAlertListener(listener: ((title: String, message: String, telemetrySummary: String) -> Unit)?) {
+        foregroundAlertListener = listener
+    }
 
     fun setAlertThresholdMinutes(minutes: Int) {
         configuredAlertThresholdMinutes = minutes.coerceAtLeast(1)
@@ -91,12 +99,16 @@ object StoveNotificationHelper {
     fun showSystemNotification(
         context: Context,
         title: String = "Stove Safety Alert",
-        message: String = "Are you still using your stove?"
+        message: String = "Are you still using your stove?",
+        openMonitoringSheet: Boolean = true
     ) {
         initNotificationChannel(context)
 
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(EXTRA_OPEN_MONITORING_SHEET, openMonitoringSheet)
+            putExtra(EXTRA_ALERT_TITLE, title)
+            putExtra(EXTRA_ALERT_MESSAGE, message)
         }
 
         val pendingIntent = PendingIntent.getActivity(
@@ -181,7 +193,7 @@ object StoveNotificationHelper {
                     wasEsp32Online = false
                     val timeStr = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
                     val offlineMsg = "StoveAide sensor ($stoveId) disconnected — monitoring paused. Please check power or Wi-Fi."
-                    showSystemNotification(appCtx, "Sensor Disconnected", offlineMsg)
+                    showSystemNotification(appCtx, "Sensor Disconnected", offlineMsg, openMonitoringSheet = false)
                     StoveRepository.addNotification(
                         message = offlineMsg,
                         dateLabel = "Today",
@@ -326,7 +338,15 @@ object StoveNotificationHelper {
         if (triggerAlert && (now - lastNotifiedTimestamp > 5000)) {
             lastNotifiedTimestamp = now
             // Fire system notification
-            showSystemNotification(context, "Stove Safety Alert", alertMessage)
+            showSystemNotification(context, "Stove Safety Alert", alertMessage, openMonitoringSheet = true)
+
+            // If user currently has the app open on ANY tab, slide up "I'm Monitoring" sheet live
+            if (isAppInForeground) {
+                val summary = "Temp: ${data.temperatureCelsius.toInt()}°C • Gas: ${data.gasLevelPpm} PPM • Time: ${data.activeMinutes} min"
+                watchdogHandler.post {
+                    foregroundAlertListener?.invoke("STOVE SAFETY ALERT", alertMessage, summary)
+                }
+            }
 
             // Log to in-app notifications collection
             StoveRepository.addNotification(

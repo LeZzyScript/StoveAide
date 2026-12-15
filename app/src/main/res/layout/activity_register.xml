@@ -211,6 +211,16 @@
                 android:textSize="12sp"
                 android:visibility="gone" />
 
+            <CheckBox
+                android:id="@+id/cbShowPassword"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:buttonTint="@color/text_primary"
+                android:text="Show password"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
+
             <!-- Password Requirements Card -->
             <LinearLayout
                 android:id="@+id/layoutPasswordRules"
@@ -377,10 +387,20 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="4dp"
-                android:layout_marginBottom="12dp"
                 android:textColor="@color/input_error_red"
                 android:textSize="12sp"
                 android:visibility="gone" />
+
+            <CheckBox
+                android:id="@+id/cbShowConfirmPassword"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="10dp"
+                android:buttonTint="@color/text_primary"
+                android:text="Show confirm password"
+                android:textColor="@color/text_secondary"
+                android:textSize="13sp" />
 
             <!-- Submit Button / Progress Frame -->
             <FrameLayout

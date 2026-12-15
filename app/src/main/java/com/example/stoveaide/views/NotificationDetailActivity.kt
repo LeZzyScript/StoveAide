@@ -2,8 +2,11 @@ package com.example.stoveaide.views
 
 import android.app.AlertDialog
 import android.os.Bundle
+import android.view.View
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import com.example.stoveaide.R
 import com.example.stoveaide.databinding.ActivityNotificationDetailBinding
 import com.example.stoveaide.data.StoveRepository
 import com.example.stoveaide.models.NotificationItem
@@ -84,5 +87,25 @@ class NotificationDetailActivity : AppCompatActivity() {
         binding.tvDetailFullDate.text = displayDate
         binding.tvDetailTime.text = notif.timeLabel
         binding.tvDetailMessage.text = notif.message
+
+        val msgLower = notif.message.lowercase()
+        val isOffline = msgLower.contains("offline") || msgLower.contains("disconnected") || msgLower.contains("unreachable")
+        if (notif.monitored) {
+            binding.tvDetailMonitoredBadge.visibility = View.VISIBLE
+            binding.tvDetailMonitoredBadge.text = if (notif.monitoredAt.isNotBlank()) {
+                "✓ Monitored • ${notif.monitoredAt}"
+            } else {
+                "✓ Monitored"
+            }
+            binding.tvDetailMonitoredBadge.setBackgroundResource(R.drawable.bg_status_badge_online)
+            binding.tvDetailMonitoredBadge.setTextColor(ContextCompat.getColor(this, R.color.status_online_text))
+        } else if (!isOffline) {
+            binding.tvDetailMonitoredBadge.visibility = View.VISIBLE
+            binding.tvDetailMonitoredBadge.text = "Unconfirmed"
+            binding.tvDetailMonitoredBadge.setBackgroundResource(R.drawable.bg_status_badge_warning)
+            binding.tvDetailMonitoredBadge.setTextColor(ContextCompat.getColor(this, R.color.status_warn_text))
+        } else {
+            binding.tvDetailMonitoredBadge.visibility = View.GONE
+        }
     }
 }

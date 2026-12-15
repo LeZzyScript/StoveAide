@@ -17,9 +17,22 @@ import org.json.JSONObject
 object StoveProfileManager {
 
     private const val PREFS_NAME = "stove_profiles_prefs"
-    private const val KEY_PROFILES_JSON = "profiles_json"
-    private const val KEY_ACTIVE_PROFILE_ID = "active_profile_id"
+    private const val KEY_PROFILES_PREFIX = "profiles_json_"
+    private const val KEY_ACTIVE_PREFIX = "active_profile_id_"
     private const val ONLINE_WINDOW_SECONDS = 45L
+
+    private fun currentUserScope(context: Context): String {
+        val uid = FirestoreManager.auth?.currentUser?.uid
+        if (!uid.isNullOrBlank()) return uid
+        val email = LocalAuthManager(context).getCurrentEmail()
+        if (!email.isNullOrBlank()) {
+            return email.trim().lowercase().replace(".", "_").replace("@", "_at_")
+        }
+        return "guest"
+    }
+
+    private fun profilesKey(context: Context): String = "$KEY_PROFILES_PREFIX${currentUserScope(context)}"
+    private fun activeKey(context: Context): String = "$KEY_ACTIVE_PREFIX${currentUserScope(context)}"
 
     private fun defaultProfile(): StoveProfile = StoveProfile(
         id = "stove_default_1",
@@ -31,7 +44,7 @@ object StoveProfileManager {
 
     fun getProfiles(context: Context): List<StoveProfile> {
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val raw = prefs.getString(KEY_PROFILES_JSON, null)
+        val raw = prefs.getString(profilesKey(context), null)
         if (raw.isNullOrBlank()) {
             val initial = listOf(defaultProfile())
             saveProfilesLocal(context, initial)
@@ -67,7 +80,7 @@ object StoveProfileManager {
     fun getActiveProfile(context: Context): StoveProfile {
         val profiles = getProfiles(context)
         val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-        val activeId = prefs.getString(KEY_ACTIVE_PROFILE_ID, null)
+        val activeId = prefs.getString(activeKey(context), null)
         return profiles.firstOrNull { it.id == activeId } ?: profiles.first()
     }
 
@@ -76,7 +89,7 @@ object StoveProfileManager {
         val chosen = profiles.firstOrNull { it.id == profileId } ?: profiles.first()
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_ACTIVE_PROFILE_ID, chosen.id)
+            .putString(activeKey(context), chosen.id)
             .apply()
         syncProfilesToRtdb(context, profiles, chosen.id)
         syncThresholdToStoveNode(chosen.deviceId, chosen.alertThresholdMinutes)
@@ -102,7 +115,7 @@ object StoveProfileManager {
         saveProfilesLocal(context, profiles)
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_ACTIVE_PROFILE_ID, newProfile.id)
+            .putString(activeKey(context), newProfile.id)
             .apply()
         syncProfilesToRtdb(context, profiles, newProfile.id)
         syncThresholdToStoveNode(newProfile.deviceId, newProfile.alertThresholdMinutes)
@@ -340,7 +353,7 @@ object StoveProfileManager {
         }
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .edit()
-            .putString(KEY_PROFILES_JSON, arr.toString())
+            .putString(profilesKey(context), arr.toString())
             .apply()
     }
 

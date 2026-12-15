@@ -34,8 +34,9 @@ class ProfileFragment : Fragment() {
         binding.btnLogout.setOnClickListener {
             val appCtx = context?.applicationContext
             try {
-                // Stop Firestore listener BEFORE signing out to prevent listener crashes
+                // Stop monitor & clear per-user cached logs/notifications BEFORE signing out
                 com.example.stoveaide.StoveNotificationHelper.stopMonitoring()
+                com.example.stoveaide.data.StoveRepository.clearSessionCache()
                 FirestoreManager.auth?.signOut()
                 if (appCtx != null) {
                     LocalAuthManager(appCtx).signOut()

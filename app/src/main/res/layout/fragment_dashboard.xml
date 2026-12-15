@@ -511,14 +511,17 @@
                 android:layout_marginTop="10dp" />
         </LinearLayout>
 
-        <!-- Alert & Check-In Banner Card (Status Message + "I'm Monitoring" Check-In) -->
+        <!-- Status Banner Card (Tappable when alert active to reopen Monitoring bottom sheet) -->
         <LinearLayout
             android:id="@+id/alertBannerCard"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:background="@drawable/bg_card_white"
+            android:clickable="true"
             android:elevation="2dp"
+            android:focusable="true"
+            android:foreground="?android:attr/selectableItemBackground"
             android:orientation="vertical"
             android:padding="18dp"
             android:visibility="visible"
@@ -531,8 +534,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:letterSpacing="0.04"
-                android:text="@string/longer_than_usual"
-                android:textColor="@color/brand_terracotta"
+                android:text="STOVE OFF • MONITORING"
+                android:textColor="@color/brand_teal"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -540,43 +543,11 @@
                 android:id="@+id/tvAlertDesc"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="6dp"
                 android:lineSpacingExtra="3dp"
-                android:text="@string/alert_message"
+                android:text="All sensors are normal and actively monitoring."
                 android:textColor="@color/text_primary"
-                android:textSize="15sp" />
-
-            <!-- Action Buttons for Emergency & Check-in -->
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:orientation="horizontal">
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnCheckIn"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginEnd="8dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_pill_black"
-                    android:text="@string/monitoring_btn"
-                    android:textAllCaps="false"
-                    android:textColor="@color/white"
-                    android:textSize="13sp" />
-
-                <androidx.appcompat.widget.AppCompatButton
-                    android:id="@+id/btnShutOff"
-                    android:layout_width="0dp"
-                    android:layout_height="44dp"
-                    android:layout_marginStart="8dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_pill_white"
-                    android:text="@string/shutoff_lpg"
-                    android:textAllCaps="false"
-                    android:textColor="@color/brand_terracotta"
-                    android:textSize="13sp" />
-            </LinearLayout>
+                android:textSize="14sp" />
 
         </LinearLayout>
 

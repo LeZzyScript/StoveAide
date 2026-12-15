@@ -8,42 +8,71 @@
     android:clickable="true"
     android:focusable="true"
     android:foreground="?android:attr/selectableItemBackground"
-    android:orientation="vertical"
+    android:gravity="center_vertical"
+    android:orientation="horizontal"
     android:padding="14dp">
 
-    <!-- Top Row: Date and Time -->
-    <RelativeLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content">
-
-        <TextView
-            android:id="@+id/tvNotifDate"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentStart="true"
-            android:text="Today"
-            android:textColor="@color/text_primary"
-            android:textSize="12sp"
-            android:textStyle="normal" />
-
-        <TextView
-            android:id="@+id/tvNotifTime"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_alignParentEnd="true"
-            android:text="7:32 AM"
-            android:textColor="@color/text_muted"
-            android:textSize="12sp" />
-    </RelativeLayout>
-
-    <!-- Bottom Row: Message -->
-    <TextView
-        android:id="@+id/tvNotifMessage"
-        android:layout_width="match_parent"
+    <CheckBox
+        android:id="@+id/cbSelect"
+        android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="Your stove has been safely turned off"
-        android:textColor="@color/text_primary"
-        android:textSize="13sp" />
+        android:layout_marginEnd="10dp"
+        android:buttonTint="@color/brand_terracotta"
+        android:clickable="false"
+        android:focusable="false"
+        android:visibility="gone" />
+
+    <LinearLayout
+        android:layout_width="0dp"
+        android:layout_height="wrap_content"
+        android:layout_weight="1"
+        android:orientation="vertical">
+
+        <!-- Top Row: Date and Time -->
+        <RelativeLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content">
+
+            <TextView
+                android:id="@+id/tvNotifDate"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentStart="true"
+                android:text="Today"
+                android:textColor="@color/text_primary"
+                android:textSize="12sp"
+                android:textStyle="normal" />
+
+            <TextView
+                android:id="@+id/tvNotifTime"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_alignParentEnd="true"
+                android:text="7:32 AM"
+                android:textColor="@color/text_muted"
+                android:textSize="12sp" />
+        </RelativeLayout>
+
+        <!-- Type Tag -->
+        <TextView
+            android:id="@+id/tvNotifType"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="Safety Alert"
+            android:textColor="@color/brand_terracotta"
+            android:textSize="11sp"
+            android:textStyle="bold" />
+
+        <!-- Bottom Row: Message -->
+        <TextView
+            android:id="@+id/tvNotifMessage"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="3dp"
+            android:text="Your stove has been safely turned off"
+            android:textColor="@color/text_primary"
+            android:textSize="13sp" />
+    </LinearLayout>
 
 </LinearLayout>

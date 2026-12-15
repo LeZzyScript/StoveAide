@@ -2,13 +2,20 @@ package com.example.stoveaide.views
 
 import android.content.Intent
 import android.os.Bundle
+import android.text.Editable
 import android.text.Html
+import android.text.TextWatcher
+import android.util.Patterns
 import android.view.View
-import android.widget.Toast
+import android.widget.EditText
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import com.example.stoveaide.R
 import com.example.stoveaide.data.FirestoreManager
 import com.example.stoveaide.data.LocalAuthManager
 import com.example.stoveaide.databinding.ActivityLoginBinding
+import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
+import com.google.firebase.auth.FirebaseAuthInvalidUserException
 
 class LoginActivity : AppCompatActivity() {
 
@@ -20,7 +27,10 @@ class LoginActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         // Format footer link text
-        binding.tvRegisterLink.text = Html.fromHtml("New here? <font color='#38A1FF'>Create an account</font>", Html.FROM_HTML_MODE_LEGACY)
+        binding.tvRegisterLink.text = Html.fromHtml(
+            "New here? <font color='#38A1FF'>Create an account</font>",
+            Html.FROM_HTML_MODE_LEGACY
+        )
 
         binding.btnBack.setOnClickListener {
             finish()
@@ -35,30 +45,75 @@ class LoginActivity : AppCompatActivity() {
             startActivity(Intent(this, ForgotPasswordActivity::class.java))
         }
 
+        clearErrorOnType(binding.etEmail, binding.tvEmailError)
+        clearErrorOnType(binding.etPassword, binding.tvPasswordError)
+
         binding.btnSubmitLogin.setOnClickListener {
             performLogin()
         }
     }
 
+    private fun clearErrorOnType(input: EditText, errorView: TextView) {
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                if (errorView.visibility == View.VISIBLE) {
+                    clearFieldError(input, errorView)
+                }
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
+    }
+
+    private fun showFieldError(input: EditText, errorView: TextView, message: String) {
+        input.setBackgroundResource(R.drawable.bg_input_outlined_error)
+        errorView.text = message
+        errorView.visibility = View.VISIBLE
+    }
+
+    private fun clearFieldError(input: EditText, errorView: TextView) {
+        input.setBackgroundResource(R.drawable.bg_input_outlined)
+        errorView.text = ""
+        errorView.visibility = View.GONE
+    }
+
+    private fun clearAllErrors() {
+        clearFieldError(binding.etEmail, binding.tvEmailError)
+        clearFieldError(binding.etPassword, binding.tvPasswordError)
+    }
+
     private fun performLogin() {
+        clearAllErrors()
+
         val email = binding.etEmail.text.toString().trim()
-        val password = binding.etPassword.text.toString().trim()
+        val password = binding.etPassword.text.toString()
+
+        var hasError = false
 
         if (email.isEmpty()) {
-            binding.etEmail.error = "Please enter your email"
-            return
+            showFieldError(binding.etEmail, binding.tvEmailError, "Email address is required.")
+            hasError = true
+        } else if (!Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            showFieldError(binding.etEmail, binding.tvEmailError, "Please enter a valid email address.")
+            hasError = true
         }
 
         if (password.isEmpty()) {
-            binding.etPassword.error = "Please enter your password"
-            return
+            showFieldError(binding.etPassword, binding.tvPasswordError, "Password is required.")
+            hasError = true
         }
+
+        if (hasError) return
 
         setLoading(true)
         val auth = FirestoreManager.auth
         if (auth == null) {
             setLoading(false)
-            Toast.makeText(this, "Firebase Authentication is unavailable.", Toast.LENGTH_LONG).show()
+            showFieldError(
+                binding.etPassword,
+                binding.tvPasswordError,
+                "Authentication service is currently unavailable."
+            )
             return
         }
 
@@ -76,16 +131,52 @@ class LoginActivity : AppCompatActivity() {
                     }
 
                     setLoading(false)
-                    Toast.makeText(this, "Welcome back to StoveAide!", Toast.LENGTH_SHORT).show()
                     startActivity(Intent(this, MainActivity::class.java))
                     finishAffinity()
                 } else {
                     setLoading(false)
-                    Toast.makeText(
-                        this,
-                        task.exception?.localizedMessage ?: "Login failed. Check your email and password.",
-                        Toast.LENGTH_LONG
-                    ).show()
+                    val exception = task.exception
+                    when (exception) {
+                        is FirebaseAuthInvalidUserException -> {
+                            showFieldError(
+                                binding.etEmail,
+                                binding.tvEmailError,
+                                "No account found with this email address."
+                            )
+                        }
+                        is FirebaseAuthInvalidCredentialsException -> {
+                            val code = exception.errorCode
+                            if (code == "ERROR_INVALID_EMAIL") {
+                                showFieldError(
+                                    binding.etEmail,
+                                    binding.tvEmailError,
+                                    "The email address format is invalid."
+                                )
+                            } else if (code == "ERROR_WRONG_PASSWORD") {
+                                showFieldError(
+                                    binding.etPassword,
+                                    binding.tvPasswordError,
+                                    "Incorrect password. Please try again."
+                                )
+                            } else {
+                                showFieldError(
+                                    binding.etEmail,
+                                    binding.tvEmailError,
+                                    "Incorrect email or password."
+                                )
+                                showFieldError(
+                                    binding.etPassword,
+                                    binding.tvPasswordError,
+                                    "Incorrect email or password."
+                                )
+                            }
+                        }
+                        else -> {
+                            val reason = exception?.localizedMessage
+                                ?: "Login failed. Please check your email and password."
+                            showFieldError(binding.etPassword, binding.tvPasswordError, reason)
+                        }
+                    }
                 }
             }
     }

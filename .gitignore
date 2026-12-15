@@ -21,3 +21,6 @@ google-services.json
 *.hprof
 *.log
 .DS_Store
+node_modules/
+functions/node_modules/
+functions/lib/

@@ -92,20 +92,27 @@
             android:id="@+id/etEmail"
             android:layout_width="match_parent"
             android:layout_height="52dp"
-            android:layout_marginBottom="20dp"
-            android:background="@drawable/bg_input_field"
-            android:hint="Enter your email"
+            android:background="@drawable/bg_input_outlined"
             android:importantForAutofill="no"
             android:inputType="textEmailAddress"
             android:paddingHorizontal="16dp"
-            android:textColor="@color/white"
-            android:textColorHint="@color/input_hint_color"
+            android:textColor="@color/text_primary"
             android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/tvEmailError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/input_error_red"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
         <!-- Password -->
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
             android:layout_marginBottom="8dp"
             android:text="@string/password"
             android:textColor="@color/text_primary"
@@ -116,15 +123,21 @@
             android:id="@+id/etPassword"
             android:layout_width="match_parent"
             android:layout_height="52dp"
-            android:layout_marginBottom="24dp"
-            android:background="@drawable/bg_input_field"
-            android:hint="Enter your password"
+            android:background="@drawable/bg_input_outlined"
             android:importantForAutofill="no"
             android:inputType="textPassword"
             android:paddingHorizontal="16dp"
-            android:textColor="@color/white"
-            android:textColorHint="@color/input_hint_color"
+            android:textColor="@color/text_primary"
             android:textSize="15sp" />
+
+        <TextView
+            android:id="@+id/tvPasswordError"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textColor="@color/input_error_red"
+            android:textSize="12sp"
+            android:visibility="gone" />
 
     </LinearLayout>
 

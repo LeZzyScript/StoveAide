@@ -37,7 +37,6 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:fontFamily="serif"
                 android:text="For This Day's Usage"
                 android:textColor="@color/text_primary"
                 android:textSize="22sp"
@@ -80,11 +79,10 @@
                 android:id="@+id/tvCardDate"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:fontFamily="serif"
                 android:text="September 17"
                 android:textColor="@color/text_primary"
                 android:textSize="17sp"
-                android:textStyle="normal" />
+                android:textStyle="bold" />
 
             <!-- Card Inner Divider 1 -->
             <View
@@ -113,6 +111,13 @@
                 android:layout_marginTop="12dp"
                 android:layout_marginBottom="14dp"
                 android:background="#668E8E93" />
+
+            <!-- PulseFit-Style Session Telemetry Curve -->
+            <com.example.stoveaide.views.PulseAreaChartView
+                android:id="@+id/sessionMetricsChart"
+                android:layout_width="match_parent"
+                android:layout_height="150dp"
+                android:layout_marginBottom="16dp" />
 
             <!-- 1. Burner Level -->
             <TextView

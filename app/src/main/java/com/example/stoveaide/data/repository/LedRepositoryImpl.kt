@@ -97,48 +97,15 @@ class LedRepositoryImpl(
         onUpdate: (DeviceStatus) -> Unit,
         onError: (String) -> Unit
     ): ListenerRegistration? {
-        // Listen via Realtime Database
-        if (rtdb != null) {
-            val statusRef = rtdb.getReference(PATH_DEVICES).child(deviceId).child("status")
-            statusRef.addValueEventListener(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    if (snapshot.exists()) {
-                        val actualState = snapshot.child("actualState").getValue(Boolean::class.java) ?: false
-                        val devStatus = snapshot.child("deviceStatus").getValue(String::class.java) ?: "OFFLINE"
-                        val lastHeartbeat = snapshot.child("lastHeartbeat").getValue(Long::class.java) ?: 0L
-                        val gpioPin = snapshot.child("gpioPin").getValue(Int::class.java) ?: 23
-                        val ipAddress = snapshot.child("ipAddress").getValue(String::class.java) ?: ""
-
-                        onUpdate(DeviceStatus(
-                            actualState = actualState,
-                            deviceStatus = devStatus,
-                            lastHeartbeat = lastHeartbeat,
-                            gpioPin = gpioPin,
-                            ipAddress = ipAddress
-                        ))
-                    } else {
-                        onUpdate(DeviceStatus(actualState = false, deviceStatus = "OFFLINE", lastHeartbeat = 0L))
-                    }
-                }
-
-                override fun onCancelled(error: DatabaseError) {
-                    onError(error.message)
-                }
-            })
-        }
-
-        // Also register Firestore listener as companion
-        val db = firestore ?: return null
-        return db.collection(PATH_DEVICES).document(deviceId).addSnapshotListener { snapshot, error ->
-            if (error != null) return@addSnapshotListener
-            if (snapshot != null && snapshot.exists() && rtdb == null) {
-                val statusMap = snapshot.get("status") as? Map<*, *>
-                if (statusMap != null) {
-                    val actualState = statusMap["actualState"] as? Boolean ?: false
-                    val devStatus = statusMap["deviceStatus"] as? String ?: "OFFLINE"
-                    val lastHeartbeat = (statusMap["lastHeartbeat"] as? Number)?.toLong() ?: 0L
-                    val gpioPin = (statusMap["gpioPin"] as? Number)?.toInt() ?: 23
-                    val ipAddress = statusMap["ipAddress"] as? String ?: ""
+        val statusRef = rtdb?.getReference(PATH_DEVICES)?.child(deviceId)?.child("status")
+        val rtdbListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                if (snapshot.exists()) {
+                    val actualState = snapshot.child("actualState").getValue(Boolean::class.java) ?: false
+                    val devStatus = snapshot.child("deviceStatus").getValue(String::class.java) ?: "OFFLINE"
+                    val lastHeartbeat = (snapshot.child("lastHeartbeat").value as? Number)?.toLong() ?: 0L
+                    val gpioPin = (snapshot.child("gpioPin").value as? Number)?.toInt() ?: 23
+                    val ipAddress = snapshot.child("ipAddress").getValue(String::class.java) ?: ""
 
                     onUpdate(DeviceStatus(
                         actualState = actualState,
@@ -147,8 +114,45 @@ class LedRepositoryImpl(
                         gpioPin = gpioPin,
                         ipAddress = ipAddress
                     ))
+                } else {
+                    onUpdate(DeviceStatus(actualState = false, deviceStatus = "OFFLINE", lastHeartbeat = 0L))
                 }
             }
+
+            override fun onCancelled(error: DatabaseError) {
+                onError(error.message)
+            }
+        }
+        statusRef?.addValueEventListener(rtdbListener)
+
+        // Also register Firestore listener only when RTDB is unavailable
+        val fsRegistration = if (rtdb == null) {
+            firestore?.collection(PATH_DEVICES)?.document(deviceId)?.addSnapshotListener { snapshot, error ->
+                if (error != null) return@addSnapshotListener
+                if (snapshot != null && snapshot.exists()) {
+                    val statusMap = snapshot.get("status") as? Map<*, *>
+                    if (statusMap != null) {
+                        val actualState = statusMap["actualState"] as? Boolean ?: false
+                        val devStatus = statusMap["deviceStatus"] as? String ?: "OFFLINE"
+                        val lastHeartbeat = (statusMap["lastHeartbeat"] as? Number)?.toLong() ?: 0L
+                        val gpioPin = (statusMap["gpioPin"] as? Number)?.toInt() ?: 23
+                        val ipAddress = statusMap["ipAddress"] as? String ?: ""
+
+                        onUpdate(DeviceStatus(
+                            actualState = actualState,
+                            deviceStatus = devStatus,
+                            lastHeartbeat = lastHeartbeat,
+                            gpioPin = gpioPin,
+                            ipAddress = ipAddress
+                        ))
+                    }
+                }
+            }
+        } else null
+
+        return ListenerRegistration {
+            statusRef?.removeEventListener(rtdbListener)
+            fsRegistration?.remove()
         }
     }
 
@@ -157,24 +161,24 @@ class LedRepositoryImpl(
         onUpdate: (LedCommand) -> Unit,
         onError: (String) -> Unit
     ): ListenerRegistration? {
-        if (rtdb != null) {
-            val cmdRef = rtdb.getReference(PATH_DEVICES).child(deviceId).child("command")
-            cmdRef.addValueEventListener(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    if (snapshot.exists()) {
-                        val targetState = snapshot.child("targetState").getValue(Boolean::class.java) ?: false
-                        val lastTs = snapshot.child("lastCommandTimestamp").getValue(Long::class.java) ?: 0L
-                        val requestedBy = snapshot.child("requestedBy").getValue(String::class.java) ?: ""
+        val cmdRef = rtdb?.getReference(PATH_DEVICES)?.child(deviceId)?.child("command")
+            ?: return null
+        val rtdbListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                if (snapshot.exists()) {
+                    val targetState = snapshot.child("targetState").getValue(Boolean::class.java) ?: false
+                    val lastTs = (snapshot.child("lastCommandTimestamp").value as? Number)?.toLong() ?: 0L
+                    val requestedBy = snapshot.child("requestedBy").getValue(String::class.java) ?: ""
 
-                        onUpdate(LedCommand(targetState, lastTs, requestedBy))
-                    }
+                    onUpdate(LedCommand(targetState, lastTs, requestedBy))
                 }
+            }
 
-                override fun onCancelled(error: DatabaseError) {
-                    onError(error.message)
-                }
-            })
+            override fun onCancelled(error: DatabaseError) {
+                onError(error.message)
+            }
         }
-        return null
+        cmdRef.addValueEventListener(rtdbListener)
+        return ListenerRegistration { cmdRef.removeEventListener(rtdbListener) }
     }
 }

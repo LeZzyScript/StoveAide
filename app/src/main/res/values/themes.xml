@@ -5,6 +5,8 @@
         <item name="colorSecondary">@color/brand_terracotta</item>
         <item name="android:statusBarColor">@color/bg_welcome_gray</item>
         <item name="android:windowLightStatusBar">true</item>
+        <item name="android:fontFamily">@font/lexend</item>
+        <item name="fontFamily">@font/lexend</item>
     </style>
 
     <style name="Theme.StoveAide" parent="Base.Theme.StoveAide" />

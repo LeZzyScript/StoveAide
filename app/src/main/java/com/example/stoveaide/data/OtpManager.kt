@@ -3,8 +3,7 @@ package com.example.stoveaide.data
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import com.google.firebase.firestore.DocumentSnapshot
-import com.google.firebase.firestore.Source
+import com.google.firebase.database.DataSnapshot
 import kotlin.random.Random
 
 object OtpManager {
@@ -24,7 +23,13 @@ object OtpManager {
     )
 
     private fun sanitizeEmailDocId(email: String): String {
-        return email.trim().lowercase().replace(".", "_").replace("@", "_at_")
+        return email.trim().lowercase()
+            .replace(".", "_")
+            .replace("@", "_at_")
+            .replace("#", "_")
+            .replace("$", "_")
+            .replace("[", "_")
+            .replace("]", "_")
     }
 
     /** Generates and persists an OTP before sending it and reporting success. */
@@ -48,24 +53,22 @@ object OtpManager {
         // 1. Immediately store in fast memory cache
         localOtpStore[sanitizedEmail] = record
 
-        // 2. Save to Firestore in the background (we don't wait for this to complete before sending email)
-        val db = FirestoreManager.firestore
-        if (db != null) {
+        // 2. Save to Realtime Database in the background (persists across restarts without Firestore)
+        val rtdb = FirestoreManager.realtimeDatabase
+        if (rtdb != null) {
             val docId = sanitizeEmailDocId(sanitizedEmail)
-            db.collection("otp_verifications")
-                .document(docId)
-                .set(record)
+            rtdb.getReference("otp_verifications")
+                .child(docId)
+                .setValue(record)
                 .addOnSuccessListener {
-                    Log.d(TAG, "OTP synced to Firestore for $sanitizedEmail")
+                    Log.d(TAG, "OTP synced to RTDB for $sanitizedEmail")
                 }
                 .addOnFailureListener { error ->
-                    Log.e(TAG, "Failed to persist OTP for $sanitizedEmail", error)
-                    // Note: We don't remove from local cache here because we might still want to use it for verification?
-                    // We'll rely on the local cache and the fact that we can still verify from local cache.
+                    Log.e(TAG, "Failed to persist OTP to RTDB for $sanitizedEmail", error)
                 }
         }
 
-        // 3. Send email in background
+        // 3. Send email in background via single EmailSender path
         sendEmailViaBackground(sanitizedEmail, code, purpose, onComplete)
     }
 
@@ -85,8 +88,8 @@ object OtpManager {
             } else {
                 Log.w(TAG, "Email dispatch result: $err")
                 localOtpStore.remove(toEmail)
-                FirestoreManager.firestore?.collection("otp_verifications")
-                    ?.document(sanitizeEmailDocId(toEmail))?.delete()
+                FirestoreManager.realtimeDatabase?.getReference("otp_verifications")
+                    ?.child(sanitizeEmailDocId(toEmail))?.removeValue()
             }
             Handler(Looper.getMainLooper()).post {
                 onComplete(success, if (success) code else "", err)
@@ -116,10 +119,10 @@ object OtpManager {
             }
             if (cached.code == cleanEnteredCode && cached.purpose == purpose) {
                 localOtpStore.remove(sanitizedEmail)
-                
-                // Clean up Firestore doc in background
-                FirestoreManager.firestore?.collection("otp_verifications")
-                    ?.document(sanitizeEmailDocId(sanitizedEmail))?.delete()
+
+                // Clean up RTDB OTP record in background
+                FirestoreManager.realtimeDatabase?.getReference("otp_verifications")
+                    ?.child(sanitizeEmailDocId(sanitizedEmail))?.removeValue()
 
                 mainHandler.post { onResult(true, "Verification successful!") }
                 return
@@ -129,48 +132,32 @@ object OtpManager {
             }
         }
 
-        // 2. Fallback to Firestore if not in memory
-        val db = FirestoreManager.firestore
-        if (db == null) {
+        // 2. Fallback to Realtime Database if not in memory
+        val rtdb = FirestoreManager.realtimeDatabase
+        if (rtdb == null) {
             mainHandler.post { onResult(false, "Invalid verification code. Please request a new one.") }
             return
         }
 
         val docId = sanitizeEmailDocId(sanitizedEmail)
-        val otpDocument = db.collection("otp_verifications").document(docId)
-        otpDocument.get(Source.CACHE)
+        val otpRef = rtdb.getReference("otp_verifications").child(docId)
+        otpRef.get()
             .addOnSuccessListener { snapshot ->
-                if (snapshot.exists()) {
-                    validateStoredOtp(snapshot, sanitizedEmail, cleanEnteredCode, purpose, onResult)
-                } else {
-                    otpDocument.get()
-                        .addOnSuccessListener { serverSnapshot ->
-                            validateStoredOtp(serverSnapshot, sanitizedEmail, cleanEnteredCode, purpose, onResult)
-                        }
-                        .addOnFailureListener { error ->
-                            mainHandler.post { onResult(false, "Verification failed: ${error.localizedMessage}") }
-                        }
-                }
+                validateStoredOtp(snapshot, sanitizedEmail, cleanEnteredCode, purpose, onResult)
             }
-            .addOnFailureListener {
-                otpDocument.get()
-                    .addOnSuccessListener { snapshot ->
-                        validateStoredOtp(snapshot, sanitizedEmail, cleanEnteredCode, purpose, onResult)
-                    }
-                    .addOnFailureListener { error ->
-                        mainHandler.post { onResult(false, "Verification failed: ${error.localizedMessage}") }
-                    }
+            .addOnFailureListener { error ->
+                mainHandler.post { onResult(false, "Verification failed: ${error.localizedMessage}") }
             }
     }
 
     private fun validateStoredOtp(
-        snapshot: DocumentSnapshot,
+        snapshot: DataSnapshot,
         email: String,
         enteredCode: String,
         purpose: String,
         onResult: (isValid: Boolean, message: String) -> Unit
     ) {
-        val record = snapshot.toObject(OtpRecord::class.java)
+        val record = snapshot.getValue(OtpRecord::class.java)
         val errorMessage = when {
             record == null -> "No active verification code found for this email."
             System.currentTimeMillis() > record.expiresAt -> "Verification code has expired. Please request a new one."
@@ -184,7 +171,7 @@ object OtpManager {
             return
         }
 
-        snapshot.reference.delete()
+        snapshot.ref.removeValue()
         localOtpStore.remove(email)
         Handler(Looper.getMainLooper()).post { onResult(true, "Verified successfully!") }
     }

@@ -153,5 +153,20 @@ open class DaysUsageActivity : AppCompatActivity() {
         binding.gaugeBurnerTemp.setProgress(log.burnerTemperature, cyanColor)
         binding.gaugeGasTemp.setProgress(log.gasTemperature, tealColor)
         binding.gaugeFlameBehavior.setProgress(log.flameBehavior, greenColor)
+
+        binding.sessionMetricsChart.lineColor = ContextCompat.getColor(
+            this,
+            if (log.status.equals("Dangerous", ignoreCase = true)) R.color.status_dangerous_red else R.color.brand_terracotta
+        )
+        binding.sessionMetricsChart.setChartData(
+            values = listOf(
+                log.burnerLevel,
+                log.burnerTemperature,
+                log.gasTemperature,
+                log.flameBehavior
+            ),
+            labels = listOf("Burner", "Temp", "Gas", "Flame"),
+            suggestedMaxY = 10f
+        )
     }
 }

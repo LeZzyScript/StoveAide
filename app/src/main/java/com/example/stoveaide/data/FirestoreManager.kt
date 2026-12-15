@@ -10,6 +10,7 @@ import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
 
 object FirestoreManager {
     private const val TAG = "FirestoreManager"
@@ -28,54 +29,72 @@ object FirestoreManager {
     val rtdb: FirebaseDatabase?
         get() = realtimeDatabase
 
-    fun listenToRealtimeMinutes(stoveId: String = "STOVE-PH-8842", onUpdate: (Int) -> Unit, onError: (String) -> Unit = {}) {
-        realtimeDatabase?.getReference("stoves/$stoveId/activeMinutes")
-            ?.addValueEventListener(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    snapshot.getValue(Int::class.java)?.let(onUpdate)
-                }
+    private fun sanitizeRtdbKey(raw: String): String =
+        raw.trim().lowercase().replace(".", "_").replace("@", "_at_")
+            .replace("#", "_").replace("$", "_").replace("[", "_").replace("]", "_")
 
-                override fun onCancelled(error: DatabaseError) {
-                    Log.w(TAG, "Error listening to Realtime Database minutes: ${error.message}")
-                    onError(error.message)
-                }
-            })
+    fun listenToRealtimeMinutes(
+        stoveId: String = "STOVE-PH-8842",
+        onUpdate: (Int) -> Unit,
+        onError: (String) -> Unit = {}
+    ): ListenerRegistration {
+        val ref = realtimeDatabase?.getReference("stoves/$stoveId/activeMinutes")
+        val listener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                (snapshot.value as? Number)?.toInt()?.let(onUpdate)
+            }
+
+            override fun onCancelled(error: DatabaseError) {
+                Log.w(TAG, "Error listening to Realtime Database minutes: ${error.message}")
+                onError(error.message)
+            }
+        }
+        ref?.addValueEventListener(listener)
+        return ListenerRegistration { ref?.removeEventListener(listener) }
     }
 
     fun updateRealtimeMinutes(minutes: Int, stoveId: String = "STOVE-PH-8842", onResult: (Boolean) -> Unit = {}) {
         val updateMap = mapOf<String, Any>("activeMinutes" to minutes)
-        realtimeDatabase?.getReference("stoves/$stoveId")?.updateChildren(updateMap)
-            ?.addOnCompleteListener { onResult(true) }
+        val rtdbRef = realtimeDatabase?.getReference("stoves/$stoveId")
+        realtimeDatabase?.getReference("devices/$stoveId/telemetry")?.updateChildren(updateMap)
+        if (rtdbRef != null) {
+            rtdbRef.updateChildren(updateMap)
+                .addOnSuccessListener { onResult(true) }
+                .addOnFailureListener { onResult(false) }
+        } else {
+            onResult(false)
+        }
         firestore?.collection("stoves")?.document(stoveId)?.update(updateMap)
     }
 
     /**
-     * Save user profile to Firestore `users/{uid}` collection
+     * Save user profile to Realtime Database `users/{key}` (primary) and Firestore (best-effort)
      */
     fun saveUserProfile(user: UserProfile, onResult: (Boolean, String?) -> Unit) {
-        val db = firestore
-        if (db == null) {
-            Log.w(TAG, "Firestore not initialized. Operating in local mode.")
+        val docId = if (user.uid.isNotBlank()) user.uid else user.email
+        if (docId.isBlank()) {
             onResult(true, null)
             return
         }
 
-        val docId = if (user.uid.isNotBlank()) user.uid else user.email
-        if (docId.isNotBlank()) {
-            db.collection("users")
-                .document(docId)
-                .set(user)
+        val rtdbKey = if (user.uid.isNotBlank()) user.uid else sanitizeRtdbKey(user.email)
+        val rtdbRef = realtimeDatabase?.getReference("users/$rtdbKey")
+        if (rtdbRef != null) {
+            rtdbRef.setValue(user)
                 .addOnSuccessListener {
-                    Log.d(TAG, "UserProfile saved to Firestore successfully!")
+                    Log.d(TAG, "UserProfile saved to RTDB successfully!")
                     onResult(true, null)
                 }
                 .addOnFailureListener { e ->
-                    Log.e(TAG, "Error saving UserProfile to Firestore", e)
+                    Log.e(TAG, "Error saving UserProfile to RTDB", e)
                     onResult(false, e.localizedMessage)
                 }
         } else {
             onResult(true, null)
         }
+
+        // Best-effort mirror to Firestore
+        firestore?.collection("users")?.document(docId)?.set(user)
     }
 
     /**
@@ -123,33 +142,35 @@ object FirestoreManager {
             stoveDeviceId = cached?.stoveDeviceId ?: "STOVE-PH-8842"
         )
 
-        val db = firestore
-        if (db == null) {
-            localAuth.saveUserProfile(fallbackProfile)
-            onResult(fallbackProfile)
-            return
+        val rtdbKey = when {
+            uid.isNotBlank() -> uid
+            email.isNotBlank() -> sanitizeRtdbKey(email)
+            else -> ""
         }
 
-        // Try Firestore by UID first, then by email
-        if (uid.isNotBlank()) {
-            db.collection("users").document(uid).get()
+        // Primary: check Realtime Database `users/{rtdbKey}`
+        val rtdb = realtimeDatabase
+        if (rtdb != null && rtdbKey.isNotBlank()) {
+            rtdb.getReference("users/$rtdbKey").get()
                 .addOnSuccessListener { snapshot ->
-                    val profile = snapshot.toObject(UserProfile::class.java)
+                    val profile = snapshot.getValue(UserProfile::class.java)
                     if (profile != null && (profile.fullName.isNotBlank() || profile.firstName.isNotBlank())) {
                         localAuth.saveUserProfile(profile)
                         onResult(profile)
                     } else {
-                        fetchByEmail(db, email, localAuth, fallbackProfile, onResult)
+                        localAuth.saveUserProfile(fallbackProfile)
+                        onResult(fallbackProfile)
                     }
                 }
                 .addOnFailureListener {
-                    fetchByEmail(db, email, localAuth, fallbackProfile, onResult)
+                    localAuth.saveUserProfile(fallbackProfile)
+                    onResult(fallbackProfile)
                 }
-        } else if (email.isNotBlank()) {
-            fetchByEmail(db, email, localAuth, fallbackProfile, onResult)
-        } else {
-            onResult(fallbackProfile)
+            return
         }
+
+        localAuth.saveUserProfile(fallbackProfile)
+        onResult(fallbackProfile)
     }
 
     private fun fetchByEmail(
@@ -209,26 +230,24 @@ object FirestoreManager {
             email = email
         )
 
-        val db = firestore
-        if (db == null) {
-            onResult(fallbackProfile)
+        val rtdb = realtimeDatabase
+        if (rtdb != null && uid.isNotBlank()) {
+            rtdb.getReference("users/$uid").get()
+                .addOnSuccessListener { snapshot ->
+                    val profile = snapshot.getValue(UserProfile::class.java)
+                    if (profile != null && (profile.fullName.isNotBlank() || profile.firstName.isNotBlank())) {
+                        onResult(profile)
+                    } else {
+                        onResult(fallbackProfile)
+                    }
+                }
+                .addOnFailureListener {
+                    onResult(fallbackProfile)
+                }
             return
         }
 
-        db.collection("users")
-            .document(uid)
-            .get()
-            .addOnSuccessListener { snapshot ->
-                val profile = snapshot.toObject(UserProfile::class.java)
-                if (profile != null && (profile.fullName.isNotBlank() || profile.firstName.isNotBlank())) {
-                    onResult(profile)
-                } else {
-                    onResult(fallbackProfile)
-                }
-            }
-            .addOnFailureListener {
-                onResult(fallbackProfile)
-            }
+        onResult(fallbackProfile)
     }
 
     fun parseStoveDataFromRtdb(snapshot: DataSnapshot, defaultStoveId: String): StoveData {
@@ -274,96 +293,95 @@ object FirestoreManager {
     /**
      * Listen to real-time IoT stove sensor updates from Realtime Database `stoves/{stoveId}`
      * and Cloud Firestore `stoves/{stoveId}` for instant bidirectional updates.
+     * Returns a ListenerRegistration that detaches both listeners when removed.
      */
-    fun listenToStoveData(stoveId: String, onUpdate: (StoveData) -> Unit) {
+    fun listenToStoveData(stoveId: String, onUpdate: (StoveData) -> Unit): ListenerRegistration {
         // 1. Listen to Realtime Database (instant updates from ESP32 & Web Demo)
-        realtimeDatabase?.getReference("stoves/$stoveId")
-            ?.addValueEventListener(object : ValueEventListener {
-                override fun onDataChange(snapshot: DataSnapshot) {
-                    if (snapshot.exists()) {
-                        val stoveData = parseStoveDataFromRtdb(snapshot, stoveId)
-                        onUpdate(stoveData)
-                    }
+        val rtdbRef = realtimeDatabase?.getReference("stoves/$stoveId")
+        val rtdbListener = object : ValueEventListener {
+            override fun onDataChange(snapshot: DataSnapshot) {
+                if (snapshot.exists()) {
+                    val stoveData = parseStoveDataFromRtdb(snapshot, stoveId)
+                    onUpdate(stoveData)
                 }
+            }
 
-                override fun onCancelled(error: DatabaseError) {
-                    Log.w(TAG, "RTDB listenToStoveData error: ${error.message}")
-                }
-            })
+            override fun onCancelled(error: DatabaseError) {
+                Log.w(TAG, "RTDB listenToStoveData error: ${error.message}")
+            }
+        }
+        rtdbRef?.addValueEventListener(rtdbListener)
 
         // 2. Listen to Cloud Firestore as complementary source
-        val db = firestore
-        if (db != null) {
-            db.collection("stoves")
-                .document(stoveId)
-                .addSnapshotListener { snapshot, error ->
-                    if (error != null) {
-                        Log.e(TAG, "Error listening to Firestore stove data", error)
-                        return@addSnapshotListener
-                    }
+        val fsRegistration = firestore?.collection("stoves")
+            ?.document(stoveId)
+            ?.addSnapshotListener { snapshot, error ->
+                if (error != null) {
+                    Log.w(TAG, "Firestore stove listener unavailable: ${error.message}")
+                    return@addSnapshotListener
+                }
 
-                    if (snapshot != null && snapshot.exists()) {
-                        val data = snapshot.toObject(StoveData::class.java)
-                        if (data != null) {
-                            onUpdate(data)
-                        }
+                if (snapshot != null && snapshot.exists()) {
+                    val data = snapshot.toObject(StoveData::class.java)
+                    if (data != null) {
+                        onUpdate(data)
                     }
                 }
+            }
+
+        return ListenerRegistration {
+            rtdbRef?.removeEventListener(rtdbListener)
+            fsRegistration?.remove()
         }
     }
 
     /**
-     * Reset/Acknowledge cooking check-in timer
+     * Reset/Acknowledge cooking check-in timer in RTDB (primary) and Firestore (best-effort)
      */
     fun checkInStove(stoveId: String, currentMinutes: Int = 0) {
-        val db = firestore ?: return
-        db.collection("stoves").document(stoveId)
-            .update(
-                mapOf(
-                    "activeMinutes" to currentMinutes,
-                    "lastCheckInTimestamp" to System.currentTimeMillis(),
-                    "status" to "NORMAL"
-                )
-            )
+        val updates = mapOf<String, Any>(
+            "activeMinutes" to currentMinutes,
+            "lastCheckInTimestamp" to System.currentTimeMillis(),
+            "status" to "NORMAL"
+        )
+        realtimeDatabase?.getReference("stoves/$stoveId")?.updateChildren(updates)
+        realtimeDatabase?.getReference("devices/$stoveId/telemetry")?.updateChildren(updates)
+        firestore?.collection("stoves")?.document(stoveId)?.update(updates)
     }
 
     /**
-     * Write a user-inputted active minutes value to Firestore as test data.
-     * Used to verify that app → Firebase connectivity is working correctly.
+     * Write a user-inputted active minutes value to RTDB (primary) and Firestore (best-effort).
      */
     fun setActiveMinutes(stoveId: String, minutes: Int, onResult: (Boolean) -> Unit) {
-        val db = firestore
-        if (db == null) {
+        val updates = mapOf<String, Any>("activeMinutes" to minutes, "stoveId" to stoveId)
+        val rtdbRef = realtimeDatabase?.getReference("stoves/$stoveId")
+        realtimeDatabase?.getReference("devices/$stoveId/telemetry")?.updateChildren(updates)
+        if (rtdbRef != null) {
+            rtdbRef.updateChildren(updates)
+                .addOnSuccessListener {
+                    Log.d(TAG, "activeMinutes set to $minutes in RTDB")
+                    onResult(true)
+                }
+                .addOnFailureListener { e ->
+                    Log.e(TAG, "Failed to set activeMinutes in RTDB", e)
+                    onResult(false)
+                }
+        } else {
             onResult(false)
-            return
         }
-        db.collection("stoves").document(stoveId)
-            .update(mapOf("activeMinutes" to minutes))
-            .addOnSuccessListener {
-                Log.d(TAG, "activeMinutes set to $minutes via user input")
-                onResult(true)
-            }
-            .addOnFailureListener { e ->
-                Log.e(TAG, "Failed to set activeMinutes", e)
-                // If doc doesn't exist yet, set it instead of update
-                db.collection("stoves").document(stoveId)
-                    .set(mapOf("activeMinutes" to minutes, "stoveId" to stoveId))
-                    .addOnSuccessListener { onResult(true) }
-                    .addOnFailureListener { onResult(false) }
-            }
+        firestore?.collection("stoves")?.document(stoveId)?.update(mapOf("activeMinutes" to minutes))
     }
 
     /**
-     * Emergency LPG shutoff valve update in Firestore
+     * Emergency LPG shutoff valve update in RTDB (primary) and Firestore (best-effort)
      */
     fun toggleLpgValve(stoveId: String, openState: Boolean) {
-        val db = firestore ?: return
-        db.collection("stoves").document(stoveId)
-            .update(
-                mapOf(
-                    "lpgValveOpen" to openState,
-                    "status" to if (!openState) "EMERGENCY_SHUTOFF" else "NORMAL"
-                )
-            )
+        val updates = mapOf<String, Any>(
+            "lpgValveOpen" to openState,
+            "status" to if (!openState) "EMERGENCY_SHUTOFF" else "NORMAL"
+        )
+        realtimeDatabase?.getReference("stoves/$stoveId")?.updateChildren(updates)
+        realtimeDatabase?.getReference("devices/$stoveId/telemetry")?.updateChildren(updates)
+        firestore?.collection("stoves")?.document(stoveId)?.update(updates)
     }
 }

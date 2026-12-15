@@ -41,6 +41,14 @@ object StoveNotificationHelper {
     private var lastRecordedMinutes = -1
     private var lastRecordedTemp = -1f
     private var lastRecordedGas = -1
+    private var hasReceivedInitialSnapshot = false
+    private var configuredAlertThresholdMinutes = 60
+
+    fun setAlertThresholdMinutes(minutes: Int) {
+        configuredAlertThresholdMinutes = minutes.coerceAtLeast(1)
+        lastDurationNotifiedHours = 0
+        lastDurationNotifiedTimestamp = 0L
+    }
 
     fun onAppForegrounded() {
         isAppInForeground = true
@@ -165,9 +173,23 @@ object StoveNotificationHelper {
         lastRecordedMinutes = -1
         lastRecordedTemp = -1f
         lastRecordedGas = -1
+        hasReceivedInitialSnapshot = false
     }
 
     private fun checkForActivitySpikes(context: Context, stoveId: String, data: StoveData) {
+        // Record initial snapshot as baseline on fresh login/sign-up so stale RTDB values
+        // do not immediately trigger false alerts when opening the app.
+        if (!hasReceivedInitialSnapshot) {
+            hasReceivedInitialSnapshot = true
+            lastRecordedMinutes = data.activeMinutes
+            lastRecordedTemp = data.temperatureCelsius
+            lastRecordedGas = data.gasLevelPpm
+            if (data.activeMinutes >= 120) {
+                lastDurationNotifiedHours = data.activeMinutes / 60
+                lastDurationNotifiedTimestamp = System.currentTimeMillis()
+            }
+            return
+        }
         val now = System.currentTimeMillis()
         val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
         val timeStr = timeFormat.format(Date())
@@ -200,26 +222,32 @@ object StoveNotificationHelper {
         }
 
         // 5. Activity Duration Check:
-        // ONLY notify when activity lasts 2 or more hours (>= 120 minutes),
-        // and notify again for every hour while the app is not open.
+        // Uses the per-stove assigned alert threshold (saved in RTDB `maxAlertMinutes` / StoveProfile)
+        // and repeats every interval (or every hour while app is backgrounded) if stove stays active.
+        val thresholdMinutes = data.maxAlertMinutes.takeIf { it > 0 } ?: configuredAlertThresholdMinutes
         val isStoveActive = data.lpgValveOpen || data.flameDetected || data.temperatureCelsius > 60f
-        if (data.activeMinutes >= 120 && isStoveActive) {
-            val currentHours = data.activeMinutes / 60 // 2, 3, 4, ...
-            val oneHourMillis = 3600_000L
+        if (data.activeMinutes >= thresholdMinutes && isStoveActive) {
+            val intervalIndex = (data.activeMinutes / thresholdMinutes).coerceAtLeast(1)
+            val repeatMillis = (thresholdMinutes.coerceAtMost(60)) * 60_000L
             val timeSinceLastDurationNotif = now - lastDurationNotifiedTimestamp
 
-            val isFirstTwoHourAlert = lastDurationNotifiedHours < 2
-            val isNewHourReached = currentHours > lastDurationNotifiedHours
-            val isHourElapsedClosed = !isAppInForeground && (timeSinceLastDurationNotif >= oneHourMillis)
+            val isFirstThresholdAlert = lastDurationNotifiedHours < 1
+            val isNextIntervalReached = intervalIndex > lastDurationNotifiedHours
+            val isIntervalElapsedClosed = !isAppInForeground && (timeSinceLastDurationNotif >= repeatMillis)
 
-            if (isFirstTwoHourAlert || isNewHourReached || isHourElapsedClosed) {
+            if (isFirstThresholdAlert || isNextIntervalReached || isIntervalElapsedClosed) {
                 triggerAlert = true
-                alertMessage = "Your stove has been active for $currentHours hours (${data.activeMinutes} minutes). Are you still using your stove?"
-                lastDurationNotifiedHours = currentHours
+                val thresholdText = if (thresholdMinutes >= 60 && thresholdMinutes % 60 == 0) {
+                    val h = thresholdMinutes / 60
+                    "$h ${if (h == 1) "hour" else "hours"}"
+                } else {
+                    "$thresholdMinutes minutes"
+                }
+                alertMessage = "Your stove has been active for ${data.activeMinutes} minutes (limit: $thresholdText). Are you still using your stove?"
+                lastDurationNotifiedHours = intervalIndex
                 lastDurationNotifiedTimestamp = now
             }
-        } else if (data.activeMinutes < 120) {
-            // Reset counter when stove activity ends or drops below 2 hours
+        } else if (data.activeMinutes < thresholdMinutes) {
             lastDurationNotifiedHours = 0
             lastDurationNotifiedTimestamp = 0L
         }

@@ -54,6 +54,8 @@ class MainActivity : AppCompatActivity() {
                 val token = task.result
                 val uid = FirestoreManager.auth?.currentUser?.uid
                 if (!token.isNullOrBlank() && !uid.isNullOrBlank()) {
+                    FirestoreManager.realtimeDatabase?.getReference("users/$uid/fcmToken")
+                        ?.setValue(token)
                     FirestoreManager.firestore?.collection("users")?.document(uid)
                         ?.set(mapOf("fcmToken" to token), SetOptions.merge())
                 }

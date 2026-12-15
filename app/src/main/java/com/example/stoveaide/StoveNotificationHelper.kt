@@ -39,4 +39,8 @@ object StoveNotificationHelper {
     fun onAppBackgrounded() {
         com.example.stoveaide.utils.StoveNotificationHelper.onAppBackgrounded()
     }
+
+    fun setAlertThresholdMinutes(minutes: Int) {
+        com.example.stoveaide.utils.StoveNotificationHelper.setAlertThresholdMinutes(minutes)
+    }
 }

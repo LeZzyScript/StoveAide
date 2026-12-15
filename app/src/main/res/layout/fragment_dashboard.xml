@@ -59,18 +59,65 @@
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/tvDate" />
 
-        <!-- Section Title: Your Habit Rituals / Stove Status -->
-        <TextView
-            android:id="@+id/tvSectionTitle"
-            android:layout_width="wrap_content"
+        <!-- Multi-Stove Profile Switcher Bar -->
+        <HorizontalScrollView
+            android:id="@+id/stoveProfilesScrollView"
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="Stove Safety Status"
-            android:textColor="@color/text_primary"
-            android:textSize="18sp"
-            android:textStyle="bold"
+            android:layout_marginTop="14dp"
+            android:clipToPadding="false"
+            android:scrollbars="none"
+            app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/tvWelcomeTitle" />
+            app:layout_constraintTop_toBottomOf="@+id/tvWelcomeTitle">
+
+            <LinearLayout
+                android:id="@+id/layoutStoveProfileChips"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal" />
+        </HorizontalScrollView>
+
+        <!-- Section Title + Active Stove Alert Preference Pill -->
+        <LinearLayout
+            android:id="@+id/layoutSectionHeader"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/stoveProfilesScrollView">
+
+            <TextView
+                android:id="@+id/tvSectionTitle"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:text="Stove Safety Status"
+                android:textColor="@color/text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/btnAlertPreference"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:background="@drawable/bg_pill_white"
+                android:clickable="true"
+                android:focusable="true"
+                android:paddingHorizontal="10dp"
+                android:paddingVertical="5dp"
+                android:text="Alert: 1 hr"
+                android:textColor="@color/brand_teal"
+                android:textSize="11.5sp"
+                android:textStyle="bold" />
+        </LinearLayout>
 
         <!-- Horizontal Scroll Cards -->
         <HorizontalScrollView
@@ -82,7 +129,7 @@
             android:scrollbars="none"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/tvSectionTitle">
+            app:layout_constraintTop_toBottomOf="@+id/layoutSectionHeader">
 
             <LinearLayout
                 android:layout_width="wrap_content"
@@ -284,6 +331,155 @@
                 android:textSize="13sp" />
         </LinearLayout>
 
+        <!-- Dual PulseFit-Style Circle Graphs: Fire & Gas -->
+        <LinearLayout
+            android:id="@+id/layoutSensorGauges"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:baselineAligned="false"
+            android:orientation="horizontal"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/stoveGaugeView">
+
+            <!-- Fire / Flame Circle Card -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginEnd="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_card_white"
+                android:elevation="2dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Fire"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="Fire sensor"
+                        android:src="@drawable/ic_heart"
+                        app:tint="@color/brand_terracotta" />
+                </LinearLayout>
+
+                <com.example.stoveaide.views.PulseArcGaugeView
+                    android:id="@+id/fireGaugeView"
+                    android:layout_width="118dp"
+                    android:layout_height="118dp"
+                    android:layout_marginTop="8dp" />
+            </LinearLayout>
+
+            <!-- Gas (LPG) Circle Card -->
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:layout_weight="1"
+                android:background="@drawable/bg_card_white"
+                android:elevation="2dp"
+                android:gravity="center_horizontal"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Gas"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:textStyle="bold" />
+
+                    <ImageView
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:contentDescription="Gas sensor"
+                        android:src="@drawable/ic_shield"
+                        app:tint="@color/brand_teal" />
+                </LinearLayout>
+
+                <com.example.stoveaide.views.PulseArcGaugeView
+                    android:id="@+id/gasGaugeView"
+                    android:layout_width="118dp"
+                    android:layout_height="118dp"
+                    android:layout_marginTop="8dp" />
+            </LinearLayout>
+        </LinearLayout>
+
+        <!-- PulseFit-Style Smooth Area Chart Card -->
+        <LinearLayout
+            android:id="@+id/cardLiveTrend"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:background="@drawable/bg_card_white"
+            android:elevation="2dp"
+            android:orientation="vertical"
+            android:padding="16dp"
+            app:layout_constraintEnd_toEndOf="parent"
+            app:layout_constraintStart_toStartOf="parent"
+            app:layout_constraintTop_toBottomOf="@+id/layoutSensorGauges">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <TextView
+                    android:id="@+id/tvTrendTitle"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:text="Live Activity"
+                    android:textColor="@color/text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/btnToggleTrendMode"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:background="@drawable/bg_pill_white"
+                    android:clickable="true"
+                    android:focusable="true"
+                    android:paddingHorizontal="12dp"
+                    android:paddingVertical="5dp"
+                    android:text="Temp °C"
+                    android:textColor="@color/brand_terracotta"
+                    android:textSize="12sp"
+                    android:textStyle="bold" />
+            </LinearLayout>
+
+            <com.example.stoveaide.views.PulseAreaChartView
+                android:id="@+id/liveTrendChart"
+                android:layout_width="match_parent"
+                android:layout_height="168dp"
+                android:layout_marginTop="10dp" />
+        </LinearLayout>
+
         <!-- Alert Notice Banner Card (Hidden for now — reserved for future use) -->
         <LinearLayout
             android:id="@+id/alertBannerCard"
@@ -297,7 +493,7 @@
             android:visibility="gone"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/stoveGaugeView">
+            app:layout_constraintTop_toBottomOf="@+id/cardLiveTrend">
 
             <TextView
                 android:id="@+id/tvAlertTag"
@@ -367,7 +563,7 @@
             app:cardElevation="2dp"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/stoveGaugeView">
+            app:layout_constraintTop_toBottomOf="@+id/cardLiveTrend">
 
             <LinearLayout
                 android:layout_width="match_parent"

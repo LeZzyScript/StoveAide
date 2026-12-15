@@ -102,20 +102,27 @@
                 android:id="@+id/etFirstName"
                 android:layout_width="match_parent"
                 android:layout_height="50dp"
-                android:layout_marginBottom="8dp"
-                android:background="@drawable/bg_input_field"
-                android:hint="Enter your first name"
+                android:background="@drawable/bg_input_outlined"
                 android:importantForAutofill="no"
                 android:inputType="textPersonName"
                 android:paddingHorizontal="16dp"
-                android:textColor="@color/white"
-                android:textColorHint="@color/input_hint_color"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvFirstNameError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/input_error_red"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <!-- Last Name -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
                 android:layout_marginBottom="6dp"
                 android:text="@string/last_name"
                 android:textColor="@color/text_primary"
@@ -126,20 +133,27 @@
                 android:id="@+id/etLastName"
                 android:layout_width="match_parent"
                 android:layout_height="50dp"
-                android:layout_marginBottom="16dp"
-                android:background="@drawable/bg_input_field"
-                android:hint="Enter your last name"
+                android:background="@drawable/bg_input_outlined"
                 android:importantForAutofill="no"
                 android:inputType="textPersonName"
                 android:paddingHorizontal="16dp"
-                android:textColor="@color/white"
-                android:textColorHint="@color/input_hint_color"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvLastNameError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/input_error_red"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <!-- Email -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
                 android:layout_marginBottom="6dp"
                 android:text="@string/email"
                 android:textColor="@color/text_primary"
@@ -150,20 +164,27 @@
                 android:id="@+id/etEmail"
                 android:layout_width="match_parent"
                 android:layout_height="50dp"
-                android:layout_marginBottom="16dp"
-                android:background="@drawable/bg_input_field"
-                android:hint="Enter your email"
+                android:background="@drawable/bg_input_outlined"
                 android:importantForAutofill="no"
                 android:inputType="textEmailAddress"
                 android:paddingHorizontal="16dp"
-                android:textColor="@color/white"
-                android:textColorHint="@color/input_hint_color"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvEmailError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/input_error_red"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <!-- Password -->
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="14dp"
                 android:layout_marginBottom="6dp"
                 android:text="@string/password"
                 android:textColor="@color/text_primary"
@@ -174,21 +195,28 @@
                 android:id="@+id/etPassword"
                 android:layout_width="match_parent"
                 android:layout_height="50dp"
-                android:layout_marginBottom="10dp"
-                android:background="@drawable/bg_input_field"
-                android:hint="Create a password"
+                android:background="@drawable/bg_input_outlined"
                 android:importantForAutofill="no"
                 android:inputType="textPassword"
                 android:paddingHorizontal="16dp"
-                android:textColor="@color/white"
-                android:textColorHint="@color/input_hint_color"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvPasswordError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/input_error_red"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <!-- Password Requirements Card -->
             <LinearLayout
                 android:id="@+id/layoutPasswordRules"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
                 android:layout_marginBottom="16dp"
                 android:background="@drawable/bg_rules_card"
                 android:orientation="vertical"
@@ -337,15 +365,22 @@
                 android:id="@+id/etConfirmPassword"
                 android:layout_width="match_parent"
                 android:layout_height="50dp"
-                android:layout_marginBottom="20dp"
-                android:background="@drawable/bg_input_field"
-                android:hint="Re-enter your password"
+                android:background="@drawable/bg_input_outlined"
                 android:importantForAutofill="no"
                 android:inputType="textPassword"
                 android:paddingHorizontal="16dp"
-                android:textColor="@color/white"
-                android:textColorHint="@color/input_hint_color"
+                android:textColor="@color/text_primary"
                 android:textSize="15sp" />
+
+            <TextView
+                android:id="@+id/tvConfirmPasswordError"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:layout_marginBottom="12dp"
+                android:textColor="@color/input_error_red"
+                android:textSize="12sp"
+                android:visibility="gone" />
 
             <!-- Submit Button / Progress Frame -->
             <FrameLayout

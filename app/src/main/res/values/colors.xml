@@ -12,6 +12,9 @@
     <color name="input_bg_focused">#666666</color>
     <color name="input_text_color">#FFFFFF</color>
     <color name="input_hint_color">#E0E0E0</color>
+    <color name="input_outline_default">#BDBDBD</color>
+    <color name="input_outline_focused">#1C1C1C</color>
+    <color name="input_error_red">#DC2626</color>
     <color name="brand_teal">#2C8290</color>
     <color name="brand_terracotta">#C06C53</color>
     <color name="text_primary">#1C1C1C</color>

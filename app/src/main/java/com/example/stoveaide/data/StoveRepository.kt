@@ -206,21 +206,19 @@ object StoveRepository {
             timestamp = System.currentTimeMillis()
         )
 
-        // Write to Realtime Database
-        FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/notifications/${notif.id}")
-            ?.setValue(notif)
-
-        // Write to Firestore
-        val db = FirestoreManager.firestore
-        if (db != null) {
-            db.collection("stoves").document(stoveId).collection("notifications")
-                .document(notif.id)
-                .set(notif)
+        // Write to Realtime Database (primary)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/notifications/${notif.id}")
+        if (rtdbRef != null) {
+            rtdbRef.setValue(notif)
                 .addOnSuccessListener { onComplete(true) }
                 .addOnFailureListener { onComplete(false) }
         } else {
-            onComplete(true)
+            onComplete(false)
         }
+
+        // Best-effort mirror to Firestore
+        FirestoreManager.firestore?.collection("stoves")?.document(stoveId)
+            ?.collection("notifications")?.document(notif.id)?.set(notif)
     }
 
     fun deleteUsageLog(
@@ -228,21 +226,19 @@ object StoveRepository {
         stoveId: String = DEFAULT_STOVE_ID,
         onComplete: (Boolean) -> Unit = {}
     ) {
-        // Delete from Realtime Database
-        FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/usage_logs/$logId")
-            ?.removeValue()
-
-        // Delete from Firestore
-        val db = FirestoreManager.firestore
-        if (db != null) {
-            db.collection("stoves").document(stoveId).collection("usage_logs")
-                .document(logId)
-                .delete()
+        // Delete from Realtime Database (primary)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/usage_logs/$logId")
+        if (rtdbRef != null) {
+            rtdbRef.removeValue()
                 .addOnSuccessListener { onComplete(true) }
                 .addOnFailureListener { onComplete(false) }
         } else {
-            onComplete(true)
+            onComplete(false)
         }
+
+        // Best-effort mirror to Firestore
+        FirestoreManager.firestore?.collection("stoves")?.document(stoveId)
+            ?.collection("usage_logs")?.document(logId)?.delete()
     }
 
     fun deleteNotification(
@@ -250,20 +246,80 @@ object StoveRepository {
         stoveId: String = DEFAULT_STOVE_ID,
         onComplete: (Boolean) -> Unit = {}
     ) {
-        // Delete from Realtime Database
-        FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/notifications/$notifId")
-            ?.removeValue()
-
-        // Delete from Firestore
-        val db = FirestoreManager.firestore
-        if (db != null) {
-            db.collection("stoves").document(stoveId).collection("notifications")
-                .document(notifId)
-                .delete()
+        // Delete from Realtime Database (primary)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/notifications/$notifId")
+        if (rtdbRef != null) {
+            rtdbRef.removeValue()
                 .addOnSuccessListener { onComplete(true) }
                 .addOnFailureListener { onComplete(false) }
         } else {
+            onComplete(false)
+        }
+
+        // Best-effort mirror to Firestore
+        FirestoreManager.firestore?.collection("stoves")?.document(stoveId)
+            ?.collection("notifications")?.document(notifId)?.delete()
+    }
+
+    fun deleteUsageLogsBatch(
+        logIds: Collection<String>,
+        stoveId: String = DEFAULT_STOVE_ID,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        if (logIds.isEmpty()) {
             onComplete(true)
+            return
+        }
+        logIds.forEach {
+            rtdbUsageLogs.remove(it)
+            firestoreUsageLogs.remove(it)
+        }
+        val deletions = logIds.associateWith<String, Any?> { null }
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/usage_logs")
+        if (rtdbRef != null) {
+            rtdbRef.updateChildren(deletions)
+                .addOnSuccessListener { onComplete(true) }
+                .addOnFailureListener { onComplete(false) }
+        } else {
+            onComplete(false)
+        }
+        val db = FirestoreManager.firestore
+        if (db != null) {
+            logIds.forEach { id ->
+                db.collection("stoves").document(stoveId).collection("usage_logs").document(id).delete()
+            }
+        }
+    }
+
+    fun deleteNotificationsBatch(
+        notifIds: Collection<String>,
+        stoveId: String = DEFAULT_STOVE_ID,
+        onComplete: (Boolean) -> Unit = {}
+    ) {
+        if (notifIds.isEmpty()) {
+            onComplete(true)
+            return
+        }
+        notifIds.forEach {
+            rtdbNotifications.remove(it)
+            firestoreNotifications.remove(it)
+            userNotifications.remove(it)
+            topLevelNotifications.remove(it)
+        }
+        val deletions = notifIds.associateWith<String, Any?> { null }
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/notifications")
+        if (rtdbRef != null) {
+            rtdbRef.updateChildren(deletions)
+                .addOnSuccessListener { onComplete(true) }
+                .addOnFailureListener { onComplete(false) }
+        } else {
+            onComplete(false)
+        }
+        val db = FirestoreManager.firestore
+        if (db != null) {
+            notifIds.forEach { id ->
+                db.collection("stoves").document(stoveId).collection("notifications").document(id).delete()
+            }
         }
     }
 
@@ -271,22 +327,20 @@ object StoveRepository {
         log: StoveUsageLog,
         onComplete: (Boolean) -> Unit = {}
     ) {
-        // Write to Realtime Database
-        FirestoreManager.realtimeDatabase?.getReference("stoves/${log.stoveId ?: DEFAULT_STOVE_ID}/usage_logs/${log.id}")
-            ?.setValue(log)
-
-        // Write to Firestore
-        val db = FirestoreManager.firestore
-        if (db != null) {
-            val stoveId = log.stoveId ?: DEFAULT_STOVE_ID
-            db.collection("stoves").document(stoveId).collection("usage_logs")
-                .document(log.id)
-                .set(log)
+        val stoveId = log.stoveId ?: DEFAULT_STOVE_ID
+        // Write to Realtime Database (primary)
+        val rtdbRef = FirestoreManager.realtimeDatabase?.getReference("stoves/$stoveId/usage_logs/${log.id}")
+        if (rtdbRef != null) {
+            rtdbRef.setValue(log)
                 .addOnSuccessListener { onComplete(true) }
                 .addOnFailureListener { onComplete(false) }
         } else {
-            onComplete(true)
+            onComplete(false)
         }
+
+        // Best-effort mirror to Firestore
+        FirestoreManager.firestore?.collection("stoves")?.document(stoveId)
+            ?.collection("usage_logs")?.document(log.id)?.set(log)
     }
 
     private fun parseUsageLogFromRtdb(child: DataSnapshot): StoveUsageLog {

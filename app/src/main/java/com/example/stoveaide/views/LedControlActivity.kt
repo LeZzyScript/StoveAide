@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.example.stoveaide.R
+import com.example.stoveaide.data.StoveProfileManager
 import com.example.stoveaide.data.repository.LedRepositoryImpl
 import com.example.stoveaide.databinding.ActivityLedControlBinding
 import com.example.stoveaide.models.DeviceOnlineState
@@ -22,7 +23,7 @@ class LedControlActivity : AppCompatActivity(), ILedControlView {
 
     private lateinit var binding: ActivityLedControlBinding
     private lateinit var presenter: ILedControlPresenter
-    private val deviceId = "STOVE-PH-8842"
+    private var deviceId = "STOVE-PH-8842"
 
     private var currentRequestedState: Boolean? = null
     private var currentActualState: Boolean? = null
@@ -31,6 +32,9 @@ class LedControlActivity : AppCompatActivity(), ILedControlView {
         super.onCreate(savedInstanceState)
         binding = ActivityLedControlBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        deviceId = intent.getStringExtra("extra_device_id")?.takeIf { it.isNotBlank() }
+            ?: StoveProfileManager.getActiveProfile(this).deviceId
 
         // Initialize MVP Presenter with Model / Repository
         presenter = LedControlPresenter(LedRepositoryImpl())
